@@ -3,6 +3,7 @@ node_modules/
 
 packages/server/data/*.sqlite
 packages/server/data/*.sqlite-*
+/data/
 
 *.log
 .DS_Store
