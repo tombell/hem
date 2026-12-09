@@ -2,6 +2,8 @@
 
 Hem Web is the HTTP API and SQLite data store for health data exported by the [Hem](https://github.com/tombell/hem-app) iOS app.
 
+Implementation detail (workspace layout, tooling, database, dashboard internals) lives in [docs/](./docs/).
+
 ## Requirements
 
 - Node.js LTS (managed by [mise](https://mise.jdx.dev/) via `.mise.toml`)
@@ -54,9 +56,7 @@ Operational endpoints do not require authentication:
 
 ## Dashboard
 
-The `@hem/web` workspace package uses Preact, TypeScript, Tailwind CSS, and Vite.
-API requests use Nano Stores Query with the Preact Nano Stores bindings. Each connection has its own in-memory cache, cleared on disconnect. Changing filters cancels pending requests; Refresh invalidates the current query and source list.
-Set `HERMES_HEALTH_DASHBOARD_TOKEN` to a separate high-entropy secret in `.env`, then build and start:
+The dashboard is a read-only view of imported data. Set `HERMES_HEALTH_DASHBOARD_TOKEN` to a separate high-entropy secret in `.env`, then build and start:
 
 ```sh
 pnpm build
@@ -68,14 +68,6 @@ Open `http://127.0.0.1:3000/dashboard/` and enter the dashboard token. The token
 When a reverse proxy strips a prefix such as `/hem`, open `/hem/dashboard/`. Dashboard assets and API requests resolve relative to that path, so the same image works directly and behind the proxy.
 
 The dashboard shows daily metric charts and values, workouts, individual sleep intervals, and import history. Filters are stored in the URL; health records and credentials are never persisted to browser storage. Select one export source at a time to avoid combining duplicate data across devices. Date ranges are limited to 366 days. Queries follow pagination and fail visibly rather than presenting incomplete totals.
-
-Daily metric dates remain as exported. Timestamp filters use the browser's timezone and include the entire final calendar day. Sleep records are grouped by night (records starting before local midday belong to the previous evening) and laid out by stage on a shared timeline, with overlaps shown separately; no nightly duration total is inferred. Mixed units appear as separate metric series, and missing records appear as gaps, not zero. The overview cards show the latest recorded value within the selected range, not a period total.
-
-For development, run `pnpm dev` to start the server (restarting on changes) and the Vite dev server together. To preview with fictional data instead of your own, run `pnpm seed:sample` to rebuild `apps/server/data/sample.sqlite` (120 days from a sample iPhone and Apple Watch; vary it with `--days 30` or `--seed 2`), then run `pnpm start:sample` in place of `pnpm start`. Your configured database is not touched. Open the dashboard URL printed by Vite. Its development proxy targets `http://127.0.0.1:3000`; change the package's Vite config if using another API port. Production assets are served by Fastify, and the container build includes them.
-
-Run `pnpm api:types` after changing `packages/contract/src/openapi.json`, then `pnpm format`. Generated response types are committed. The generator runs in an isolated, pinned TypeScript 5 tool environment because it uses compiler APIs not exposed by TypeScript 7; application checks continue to use the project's TypeScript 7 compiler.
-
-Manual check: connect, switch sources and date ranges, inspect missing days in a chart and its values table, visit workouts/sleep/imports, then disconnect. Check the layout on a narrow screen and navigate filters and tables with the keyboard.
 
 ## API
 
@@ -102,34 +94,6 @@ curl --get \
 ```
 
 See `/openapi.json` for complete payloads, filters, responses, and status codes.
-
-## Backup and restore
-
-SQLite runs in WAL mode. Do not copy only the main database file while the service is running. Create a consistent online backup with SQLite's backup command:
-
-```sh
-mkdir -p /secure/backups/hem-web
-chmod 700 /secure/backups/hem-web
-sqlite3 apps/server/data/hem.sqlite ".backup '/secure/backups/hem-web/hem-$(date +%F).sqlite'"
-chmod 600 /secure/backups/hem-web/hem-*.sqlite
-```
-
-Encrypt off-host backups. Periodically verify them:
-
-```sh
-sqlite3 /secure/backups/hem-web/hem-2026-07-26.sqlite 'PRAGMA integrity_check;'
-```
-
-To restore, stop Hem Web first, preserve the current files, and restore into a clean path:
-
-```sh
-mv apps/server/data/hem.sqlite apps/server/data/hem.sqlite.previous
-rm -f apps/server/data/hem.sqlite-wal apps/server/data/hem.sqlite-shm
-sqlite3 /secure/backups/hem-web/hem-2026-07-26.sqlite ".backup 'apps/server/data/hem.sqlite'"
-chmod 600 apps/server/data/hem.sqlite
-```
-
-Start the service and confirm `/ready` before deleting the preserved database.
 
 ## Deployment
 
@@ -160,6 +124,10 @@ container run -d --name hem-web \
   hem-web
 ```
 
+## Backup and restore
+
+SQLite runs in WAL mode, so copy the database with SQLite's online backup rather than copying files. See [docs/database.md](./docs/database.md#backup-and-restore).
+
 ## Security
 
 Hem Web stores sensitive health information. Keep the default loopback bind address and expose it only through a TLS-terminating reverse proxy or private network. Generate a high-entropy bearer token, keep it outside source control, and rotate it if it may have been disclosed.
@@ -172,28 +140,10 @@ Application logs are structured JSON and omit request bodies and query parameter
 
 ## Development
 
-The repository is a pnpm workspace:
-
-| Path                | Package         | Contents                                                     |
-| ------------------- | --------------- | ------------------------------------------------------------ |
-| `apps/server`       | `@hem/server`   | Fastify API, SQLite storage, tests, scripts.                 |
-| `apps/web`          | `@hem/web`      | Preact dashboard, built to `dist/` and served by the server. |
-| `packages/contract` | `@hem/contract` | OpenAPI document and generated response types.               |
-
-The root holds the shared tooling and its config: TypeScript (`tsconfig.base.json`),
-Oxlint (`oxlint.config.ts`), Oxfmt (`oxfmt.config.ts`), and Vitest (`vitest.config.ts`).
-Packages have no check scripts of their own; run everything from the root:
-
 ```sh
-pnpm check       # format, lint, typecheck, test, build
-pnpm format      # format files (--check to verify only)
-pnpm lint
-pnpm typecheck
-pnpm test        # vitest run; `pnpm exec vitest` to watch
-pnpm build
-pnpm audit --prod
+pnpm install
+pnpm dev     # server and dashboard with reload
+pnpm check   # format, lint, typecheck, test, build
 ```
 
-The backend runs TypeScript directly in Node, so there is no server build step.
-The Docker image installs only production dependencies. CI runs the checks on
-pushes to `main`.
+See [docs/architecture.md](./docs/architecture.md) for the workspace layout and commands.
