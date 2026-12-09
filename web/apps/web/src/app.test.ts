@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "./app";
 

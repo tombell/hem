@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import Database from "better-sqlite3";
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, test } from "vitest";
 
 import { LATEST_DATABASE_VERSION, migrateDatabase, openDatabase } from "./db";
 import type { HealthDatabase } from "./db";

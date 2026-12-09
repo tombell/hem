@@ -7,7 +7,6 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.json
-!vite.config.ts
 !README.md
 # Defense in depth if an allowlist is extended later.
 **/node_modules/**

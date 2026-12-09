@@ -1,5 +1,5 @@
 import type { LightMyRequestResponse } from "fastify";
-import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import type { AppConfig } from "./config";
 import { openDatabase } from "./db";

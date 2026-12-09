@@ -1,13 +1,15 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ESNext"],
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "noEmit": true,
-    "skipLibCheck": true,
-    "strict": true,
-    "target": "ESNext",
     "types": ["node"]
   },
-  "include": ["vite.config.ts"]
+  "include": [
+    "oxfmt.config.ts",
+    "oxlint.config.ts",
+    "vitest.config.ts",
+    "apps/server/src/**/*.ts",
+    "apps/server/scripts/**/*.ts",
+    "packages/contract/src/**/*.ts"
+  ],
+  "exclude": ["node_modules", "**/dist"]
 }

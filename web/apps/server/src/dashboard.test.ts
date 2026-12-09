@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vitest";
 
 import { loadConfig } from "./config";
 import { openDatabase } from "./db";

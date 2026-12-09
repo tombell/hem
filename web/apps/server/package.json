@@ -6,9 +6,7 @@
   "scripts": {
     "start": "node src/server.ts",
     "start:sample": "HERMES_HEALTH_DB_PATH=data/sample.sqlite node src/server.ts",
-    "seed:sample": "node scripts/seed-sample.ts",
-    "test": "vp test run",
-    "typecheck": "tsc --noEmit"
+    "seed:sample": "node scripts/seed-sample.ts"
   },
   "dependencies": {
     "@fastify/rate-limit": "^11.2.1",
@@ -21,8 +19,6 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^24.19.2",
     "ajv": "^8.20.0",
-    "ajv-formats": "^3.0.1",
-    "typescript": "^7.0.2",
-    "vite-plus": "catalog:"
+    "ajv-formats": "^3.0.1"
   }
 }

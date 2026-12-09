@@ -4,23 +4,28 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "pnpm run \"/^dev:/\"",
+    "dev:server": "node --watch apps/server/src/server.ts",
+    "dev:web": "vite apps/web",
     "start": "pnpm --filter @hem/server start",
     "start:sample": "pnpm --filter @hem/server start:sample",
     "seed:sample": "pnpm --filter @hem/server seed:sample",
-    "dev:web": "pnpm --filter @hem/web dev",
-    "build": "pnpm --filter @hem/web build",
-    "test": "pnpm --recursive test",
-    "typecheck": "tsc --noEmit && pnpm --recursive typecheck",
-    "fmt": "vp fmt --write .",
-    "fmt:check": "vp fmt --check .",
-    "lint": "vp lint .",
-    "lint:fix": "vp lint --fix .",
+    "build": "vite build apps/web",
+    "check": "pnpm format --check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "typecheck": "tsc --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "test": "vitest run",
     "api:types": "pnpm --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 dlx openapi-typescript packages/contract/src/openapi.json -o packages/contract/src/api.generated.ts"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",
     "@types/node": "^24.19.2",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "tsrs": "7.1.0-rc.1",
     "typescript": "^7.0.2",
-    "vite-plus": "catalog:"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }
