@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { loadConfig } from "../src/config";
+import { loadConfig } from "./config";
 
 const REQUIRED_ENV = { HERMES_HEALTH_BEARER_TOKEN: "test-secret" };
 

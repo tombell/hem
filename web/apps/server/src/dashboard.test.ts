@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 
 import { afterEach, expect, test } from "vite-plus/test";
 
-import { loadConfig } from "../src/config";
-import { openDatabase } from "../src/db";
-import { createHealthImportServer } from "../src/server";
+import { loadConfig } from "./config";
+import { openDatabase } from "./db";
+import { createHealthImportServer } from "./server";
 
 const servers: Array<ReturnType<typeof createHealthImportServer>> = [];
 afterEach(async () => {
@@ -77,7 +77,7 @@ test("serves dashboard assets without changing API or unknown routes", async () 
     );
   }
   const response = await server.inject("/dashboard/");
-  if (existsSync(new URL("../../dashboard/dist/index.html", import.meta.url))) {
+  if (existsSync(new URL("../../web/dist/index.html", import.meta.url))) {
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toContain("text/html");
     expect(response.headers["content-security-policy"]).toContain("frame-ancestors 'none'");

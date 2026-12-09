@@ -11,13 +11,13 @@ WORKDIR /app
 # Compile better-sqlite3 locally instead of downloading a prebuilt binary.
 ENV npm_config_build_from_source=true
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY packages/server/package.json ./packages/server/package.json
-COPY packages/dashboard/package.json ./packages/dashboard/package.json
+COPY apps/server/package.json ./apps/server/package.json
+COPY apps/web/package.json ./apps/web/package.json
 RUN pnpm install --frozen-lockfile --prod --filter @hem/server
 
-FROM deps AS dashboard
+FROM deps AS web
 RUN CI=true pnpm install --frozen-lockfile
-COPY packages/dashboard/ ./packages/dashboard/
+COPY apps/web/ ./apps/web/
 RUN pnpm build
 
 FROM ${NODE_IMAGE}
@@ -27,12 +27,12 @@ ENV NODE_ENV=production \
     HERMES_HEALTH_DB_PATH=/data/hem.sqlite
 WORKDIR /app
 COPY --from=deps /app/node_modules/ ./node_modules/
-COPY --from=deps /app/packages/server/node_modules/ ./packages/server/node_modules/
-COPY packages/server/package.json ./packages/server/
-COPY packages/server/src/ ./packages/server/src/
-COPY --from=dashboard /app/packages/dashboard/dist/ ./packages/dashboard/dist/
+COPY --from=deps /app/apps/server/node_modules/ ./apps/server/node_modules/
+COPY apps/server/package.json ./apps/server/
+COPY apps/server/src/ ./apps/server/src/
+COPY --from=web /app/apps/web/dist/ ./apps/web/dist/
 RUN install -d -o node -g node -m 0700 /data
 USER node
 EXPOSE 3000
-WORKDIR /app/packages/server
+WORKDIR /app/apps/server
 CMD ["node", "src/server.ts"]

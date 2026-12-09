@@ -3,11 +3,11 @@ import Ajv2020 from "ajv/dist/2020.js";
 import type { LightMyRequestResponse } from "fastify";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 
-import type { AppConfig } from "../src/config";
-import { openDatabase } from "../src/db";
-import type { HealthDatabase } from "../src/db";
-import openApiDocument from "../src/openapi.json" with { type: "json" };
-import { createHealthImportServer } from "../src/server";
+import type { AppConfig } from "./config";
+import { openDatabase } from "./db";
+import type { HealthDatabase } from "./db";
+import openApiDocument from "./openapi.json" with { type: "json" };
+import { createHealthImportServer } from "./server";
 
 const CONFIG: AppConfig = {
   bearerToken: "test-secret",

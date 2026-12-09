@@ -10,7 +10,7 @@ export default defineConfig({
     extends: [cloudflare],
     env: cloudflare.env,
     // Regenerate this file with `pnpm api:types` instead of editing it.
-    ignorePatterns: [...cloudflare.ignorePatterns, "packages/dashboard/src/api.generated.ts"],
+    ignorePatterns: [...cloudflare.ignorePatterns, "apps/web/src/api.generated.ts"],
     rules: {
       // Preact uses DOM attribute names such as `class` and `for`.
       "react/no-unknown-property": "off",
@@ -22,7 +22,7 @@ export default defineConfig({
     overrides: [
       {
         // The server and its scripts log to the terminal.
-        files: ["packages/server/scripts/**", "packages/server/src/server.ts"],
+        files: ["apps/server/scripts/**", "apps/server/src/server.ts"],
         rules: { "no-console": "off" },
       },
     ],

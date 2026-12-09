@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { openDatabase } from "../src/db";
-import { importHealthPayload } from "../src/importer";
-import { validateHealthPayload } from "../src/payload";
-import { samplePayloads } from "../src/sample-data";
+import { openDatabase } from "./db";
+import { importHealthPayload } from "./importer";
+import { validateHealthPayload } from "./payload";
+import { samplePayloads } from "./sample-data";
 
 describe("sample data", () => {
   const now = new Date("2026-11-05T09:30:00Z");

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { parseIsoDate, parseRfc3339, requireEpochMilliseconds } from "../src/date-time";
+import { parseIsoDate, parseRfc3339, requireEpochMilliseconds } from "./date-time";
 
 describe("date and time parsing", () => {
   test("normalizes equivalent RFC 3339 offsets", () => {

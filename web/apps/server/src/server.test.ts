@@ -1,11 +1,11 @@
 import type { LightMyRequestResponse } from "fastify";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 
-import type { AppConfig } from "../src/config";
-import { openDatabase } from "../src/db";
-import type { HealthDatabase } from "../src/db";
-import type { HealthPayload } from "../src/payload";
-import { createHealthImportServer, startServer } from "../src/server";
+import type { AppConfig } from "./config";
+import { openDatabase } from "./db";
+import type { HealthDatabase } from "./db";
+import type { HealthPayload } from "./payload";
+import { createHealthImportServer, startServer } from "./server";
 
 const BASE_CONFIG: AppConfig = {
   bearerToken: "test-secret",
