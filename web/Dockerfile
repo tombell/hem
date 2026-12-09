@@ -13,10 +13,12 @@ ENV npm_config_build_from_source=true
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json ./apps/server/package.json
 COPY apps/web/package.json ./apps/web/package.json
+COPY packages/contract/package.json ./packages/contract/package.json
 RUN pnpm install --frozen-lockfile --prod --filter @hem/server
 
 FROM deps AS web
 RUN CI=true pnpm install --frozen-lockfile
+COPY packages/contract/ ./packages/contract/
 COPY apps/web/ ./apps/web/
 RUN pnpm build
 
@@ -30,6 +32,7 @@ COPY --from=deps /app/node_modules/ ./node_modules/
 COPY --from=deps /app/apps/server/node_modules/ ./apps/server/node_modules/
 COPY apps/server/package.json ./apps/server/
 COPY apps/server/src/ ./apps/server/src/
+COPY packages/contract/ ./packages/contract/
 COPY --from=web /app/apps/web/dist/ ./apps/web/dist/
 RUN install -d -o node -g node -m 0700 /data
 USER node

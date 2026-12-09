@@ -1,4 +1,4 @@
-import type { components } from "./api.generated";
+import type { components } from "@hem/contract";
 
 export type DailyMetric = components["schemas"]["DailyMetricQueryRow"];
 export type Workout = components["schemas"]["WorkoutQueryRow"];

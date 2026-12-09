@@ -15,7 +15,7 @@
     "fmt:check": "vp fmt --check .",
     "lint": "vp lint .",
     "lint:fix": "vp lint --fix .",
-    "api:types": "pnpm --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 dlx openapi-typescript apps/server/src/openapi.json -o apps/web/src/api.generated.ts"
+    "api:types": "pnpm --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 dlx openapi-typescript packages/contract/src/openapi.json -o packages/contract/src/api.generated.ts"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",

@@ -10,7 +10,7 @@ export default defineConfig({
     extends: [cloudflare],
     env: cloudflare.env,
     // Regenerate this file with `pnpm api:types` instead of editing it.
-    ignorePatterns: [...cloudflare.ignorePatterns, "apps/web/src/api.generated.ts"],
+    ignorePatterns: [...cloudflare.ignorePatterns, "packages/contract/src/api.generated.ts"],
     rules: {
       // Preact uses DOM attribute names such as `class` and `for`.
       "react/no-unknown-property": "off",
