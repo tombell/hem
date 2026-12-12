@@ -3,11 +3,12 @@ import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { openDatabase } from "../src/server/db.ts";
-import { importHealthPayload } from "../src/server/importer.ts";
-import type { ImportCounts } from "../src/server/importer.ts";
-import { validateHealthPayload } from "../src/server/payload.ts";
+import { Effect, Layer, Schema } from "effect";
+
 import { samplePayloads } from "../src/server/sample-data.ts";
+import { HealthPayloadSchema } from "../src/server/schema.ts";
+import { makeDatabaseLayer } from "../src/server/sqlite.ts";
+import { HealthStore, HealthStoreLayer } from "../src/server/store.ts";
 
 const { values } = parseArgs({
   // pnpm forwards a literal "--" separator; ignore it so either spelling works.
@@ -28,32 +29,36 @@ for (const suffix of ["", "-wal", "-shm"]) {
   rmSync(`${dbPath}${suffix}`, { force: true });
 }
 
-const db = openDatabase(dbPath);
-const totals: ImportCounts = {
-  categorySamples: 0,
-  dailyMetrics: 0,
-  samples: 0,
-  sleep: 0,
-  workouts: 0,
-};
-let imports = 0;
-for (const payload of samplePayloads({ days, seed })) {
-  // Round-trip through JSON to validate the payload as the API receives it.
-  // eslint-disable-next-line unicorn/prefer-structured-clone
-  const result = validateHealthPayload(JSON.parse(JSON.stringify(payload)));
-  if (!result.ok) {
-    throw new Error(`Generated payload is invalid: ${result.error}`);
-  }
-  const raw = JSON.stringify(result.payload);
-  const { counts } = importHealthPayload(db, result.payload, raw);
-  totals.categorySamples += counts.categorySamples;
-  totals.dailyMetrics += counts.dailyMetrics;
-  totals.samples += counts.samples;
-  totals.sleep += counts.sleep;
-  totals.workouts += counts.workouts;
-  imports++;
-}
-db.close();
+const { imports, totals } = await Effect.runPromise(
+  Effect.gen(function* () {
+    const store = yield* HealthStore;
+    const totals = {
+      categorySamples: 0,
+      dailyMetrics: 0,
+      samples: 0,
+      sleep: 0,
+      workouts: 0,
+    };
+    let imports = 0;
+    for (const payload of samplePayloads({ days, seed })) {
+      // Round-trip through JSON to validate the payload as the API receives it.
+      const raw = JSON.stringify(payload);
+      const decoded = yield* Schema.decodeUnknownEffect(HealthPayloadSchema)(JSON.parse(raw));
+      const { counts } = yield* store.importPayload(decoded, raw);
+      totals.categorySamples += counts.categorySamples;
+      totals.dailyMetrics += counts.dailyMetrics;
+      totals.samples += counts.samples;
+      totals.sleep += counts.sleep;
+      totals.workouts += counts.workouts;
+      imports++;
+    }
+    return { imports, totals };
+  }).pipe(
+    Effect.provide(
+      HealthStoreLayer.pipe(Layer.provideMerge(makeDatabaseLayer({ filename: dbPath }))),
+    ),
+  ),
+);
 
 console.log(`Wrote ${imports} imports covering ${days} days to ${dbPath}`);
 console.log(totals);
