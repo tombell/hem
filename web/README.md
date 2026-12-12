@@ -1,3 +1,7 @@
+<p align="center">
+    <img src="docs/hem.png" alt="Hem" width="600">
+</p>
+
 # Hem Web
 
 Hem Web is the HTTP API and SQLite data store for health data exported by the [Hem](https://github.com/tombell/hem-app) iOS app.
