@@ -1,10 +1,10 @@
 # Database
 
-Hem Web stores imports in SQLite through `better-sqlite3`. The default path is `data/hem.sqlite`; set `HERMES_HEALTH_DB_PATH` to change it.
+Hem Web stores imports in SQLite through Effect's `@effect/sql-sqlite-node` client, which uses Node's built-in `node:sqlite`. The default path is `data/hem.sqlite`; set `HERMES_HEALTH_DB_PATH` to change it.
 
 ## Migrations
 
-Migrations live in `src/server/db.ts` as a numbered list and track the schema version in SQLite's `user_version`. They run in a transaction at startup. A database created by a newer unsupported application version is rejected rather than modified.
+Migrations live in `src/server/sqlite.ts` as a numbered list and track the schema version in SQLite's `user_version`. They run in a transaction at startup. A database created by a newer unsupported application version is rejected rather than modified.
 
 ## Backup and restore
 

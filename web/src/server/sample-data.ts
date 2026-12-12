@@ -6,7 +6,7 @@ import type {
   SleepRecord,
   SourceInfo,
   WorkoutRecord,
-} from "./payload.ts";
+} from "./schema.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -121,7 +121,7 @@ export function samplePayloads({
       const minutes = round(between(22, weekend ? 75 : 50));
       const start = at(weekend ? between(8, 11) : between(6.5, 7.5));
       if (start + minutes * MINUTE < +now) {
-        const workout: WorkoutRecord = {
+        const baseWorkout: WorkoutRecord = {
           id: `sample-workout-${localDate(date)}`,
           activityType: activity[0],
           start: iso(start),
@@ -129,9 +129,9 @@ export function samplePayloads({
           duration: { unit: "min", value: minutes },
           activeEnergy: { unit: "kcal", value: round(minutes * between(6, 11)) },
         };
-        if (activity[1]) {
-          workout.distance = { unit: "km", value: round(minutes / activity[1], 2) };
-        }
+        const workout: WorkoutRecord = activity[1]
+          ? { ...baseWorkout, distance: { unit: "km", value: round(minutes / activity[1], 2) } }
+          : baseWorkout;
         (random() < 0.8 ? watchData : phoneData).workouts.push(workout);
       }
     }
