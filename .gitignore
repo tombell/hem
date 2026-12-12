@@ -6,6 +6,8 @@ app/DerivedData/
 app/build/
 *.xcuserstate
 xcuserdata/
+app/.bundle/
+app/vendor/
 
 # Web server and dashboard
 node_modules/
