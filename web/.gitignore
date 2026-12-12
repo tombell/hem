@@ -1,8 +1,8 @@
 node_modules/
 .pnpm-store/
 
-apps/server/data/*.sqlite
-apps/server/data/*.sqlite-*
+data/*.sqlite
+data/*.sqlite-*
 /data/
 
 *.log
@@ -11,4 +11,4 @@ apps/server/data/*.sqlite-*
 .env
 .vitest/
 
-**/dist/
+dist/

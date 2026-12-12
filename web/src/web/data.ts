@@ -1,4 +1,4 @@
-import type { components } from "@hem/contract";
+import type { components } from "../contract/index.ts";
 
 export type DailyMetric = components["schemas"]["DailyMetricQueryRow"];
 export type Workout = components["schemas"]["WorkoutQueryRow"];

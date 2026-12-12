@@ -8,7 +8,7 @@ export default defineConfig({
   ignorePatterns: [
     ...(cloudflare.ignorePatterns ?? []),
     "**/dist/**",
-    "packages/contract/src/api.generated.ts",
+    "src/contract/api.generated.ts",
   ],
   rules: {
     // Preact uses DOM attribute names such as `class` and `for`.
@@ -21,7 +21,7 @@ export default defineConfig({
   overrides: [
     {
       // The server and its scripts log to the terminal.
-      files: ["apps/server/scripts/**", "apps/server/src/server.ts"],
+      files: ["scripts/**", "src/server/server.ts"],
       rules: { "no-console": "off" },
     },
   ],

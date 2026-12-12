@@ -3,11 +3,11 @@ import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { openDatabase } from "../src/db.ts";
-import { importHealthPayload } from "../src/importer.ts";
-import type { ImportCounts } from "../src/importer.ts";
-import { validateHealthPayload } from "../src/payload.ts";
-import { samplePayloads } from "../src/sample-data.ts";
+import { openDatabase } from "../src/server/db.ts";
+import { importHealthPayload } from "../src/server/importer.ts";
+import type { ImportCounts } from "../src/server/importer.ts";
+import { validateHealthPayload } from "../src/server/payload.ts";
+import { samplePayloads } from "../src/server/sample-data.ts";
 
 const { values } = parseArgs({
   // pnpm forwards a literal "--" separator; ignore it so either spelling works.

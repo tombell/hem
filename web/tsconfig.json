@@ -7,9 +7,9 @@
     "oxfmt.config.ts",
     "oxlint.config.ts",
     "vitest.config.ts",
-    "apps/server/src/**/*.ts",
-    "apps/server/scripts/**/*.ts",
-    "packages/contract/src/**/*.ts"
+    "src/server/**/*.ts",
+    "scripts/**/*.ts",
+    "src/contract/**/*.ts"
   ],
-  "exclude": ["node_modules", "**/dist"]
+  "exclude": ["node_modules", "dist"]
 }

@@ -6,7 +6,10 @@
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
+!tsconfig.base.json
 !tsconfig.json
+!vite.config.ts
+!index.html
 !README.md
 # Defense in depth if an allowlist is extended later.
 **/node_modules/**
@@ -22,25 +25,13 @@
 **/*migration*/**
 **/*private*/**
 
-!apps/
-!apps/server/
-!apps/server/package.json
-!apps/server/tsconfig.json
-!apps/server/src/
-!apps/server/src/**/*.ts
-!apps/web/
-!apps/web/package.json
-!apps/web/tsconfig.json
-!apps/web/vite.config.ts
-!apps/web/index.html
-!apps/web/src/
-!apps/web/src/**
-!packages/
-!packages/contract/
-!packages/contract/package.json
-!packages/contract/tsconfig.json
-!packages/contract/src/
-!packages/contract/src/**
+!src/
+!src/server/
+!src/server/**/*.ts
+!src/web/
+!src/web/**
+!src/contract/
+!src/contract/**
 **/node_modules/**
 **/dist/**
 **/*.test.ts

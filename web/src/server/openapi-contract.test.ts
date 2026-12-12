@@ -1,9 +1,9 @@
-import openApiDocument from "@hem/contract/openapi.json" with { type: "json" };
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
 import type { LightMyRequestResponse } from "fastify";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
+import openApiDocument from "../contract/openapi.json" with { type: "json" };
 import type { AppConfig } from "./config";
 import { openDatabase } from "./db";
 import type { HealthDatabase } from "./db";

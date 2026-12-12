@@ -1,6 +1,6 @@
 # Dashboard
 
-`apps/web` is a Preact, TypeScript, and Tailwind CSS single-page app built with Vite and served by the server at `/dashboard/`.
+`src/web` is a Preact, TypeScript, and Tailwind CSS single-page app built with Vite and served by the server at `/dashboard/`.
 
 ## Data loading
 

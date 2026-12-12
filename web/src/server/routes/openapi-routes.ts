@@ -1,6 +1,6 @@
-import openApiDocument from "@hem/contract/openapi.json" with { type: "json" };
 import type { FastifyInstance } from "fastify";
 
+import openApiDocument from "../../contract/openapi.json" with { type: "json" };
 import type { AppConfig } from "../config.ts";
 import { registerMethodNotAllowed, sendJson } from "./shared.ts";
 
