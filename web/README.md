@@ -1,16 +1,16 @@
 <p align="center">
-    <img src="docs/hem.png" alt="Hem" width="600">
+    <img src="../docs/hem.png" alt="Hem" width="600">
 </p>
 
 # Hem Web
 
-Hem Web is the HTTP API and SQLite data store for health data exported by the [Hem](https://github.com/tombell/hem-app) iOS app.
+Hem Web is the HTTP API and SQLite data store for health data exported by the [Hem](../app/README.md) iOS app.
 
 See [docs/](./docs/) for workspace layout, tooling, database details, and dashboard internals.
 
 ## Requirements
 
-- Node.js and pnpm, managed by [mise](https://mise.jdx.dev/) via `mise.toml`
+- Node.js and pnpm, managed by [mise](https://mise.jdx.dev/) via the root `mise.toml`
 - SQLite CLI for backup and restore
 
 ## Setup

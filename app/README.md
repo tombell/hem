@@ -1,10 +1,10 @@
 <p align="center">
-    <img src="docs/hem.png" alt="Hem" width="600">
+    <img src="../docs/hem.png" alt="Hem" width="600">
 </p>
 
 # Hem
 
-Hem is an iOS app for exporting HealthKit data to your own [Hem Web](https://github.com/tombell/hem-web) instance.
+Hem is an iOS app for exporting HealthKit data to your own [Hem Web](../web/README.md) instance.
 
 ## Export contract
 
