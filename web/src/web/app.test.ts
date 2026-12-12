@@ -73,7 +73,10 @@ test("connects, displays gaps separately from zero, and clears data on disconnec
     await act(async () => {});
     expect(container.querySelector("tbody")).not.toBeNull();
   });
-  expect(container.textContent).toContain("Your days, at a glance");
+  expect(container.querySelector("h1")?.textContent).toBe("3 days");
+  expect(container.querySelector(".peak-note")?.textContent).toContain("High of 1,200 on");
+  expect(container.textContent).toContain("Average 600");
+  expect(container.textContent).toContain("Connected");
   expect(container.textContent).toContain("My phone");
   const rows = [...container.querySelectorAll("tbody tr")].map((row) => row.textContent);
   expect(rows).toEqual(["2026-11-011,200", "2026-11-02No data", "2026-11-030"]);
@@ -270,4 +273,48 @@ test("disconnect aborts a pending query and ignores its late response", async ()
   });
   expect(container.querySelector('input[type="password"]')).not.toBeNull();
   expect(container.textContent).not.toContain("1,200");
+});
+
+test("custom dates expand without fetching or changing the range", async () => {
+  await connect();
+  await vi.waitFor(() => expect(container.querySelector("tbody")).not.toBeNull());
+  const button = container.querySelector<HTMLButtonElement>('[aria-controls="custom-dates"]')!;
+  const requests = fetcher.mock.calls.length;
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  await act(() => button.click());
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  expect(container.querySelectorAll('#custom-dates input[type="date"]')).toHaveLength(2);
+  expect(container.querySelector("h1")?.textContent).toBe("3 days");
+  expect(fetcher.mock.calls).toHaveLength(requests);
+});
+
+test("tied highs don't single out a day", async () => {
+  fetcher
+    .mockImplementationOnce(async () =>
+      Response.json({
+        sources: [
+          {
+            sourceKey: "phone",
+            source: { deviceName: "Phone" },
+            lastImportedAt: "2026-11-03T12:00:00Z",
+          },
+        ],
+        hasMore: false,
+      }),
+    )
+    .mockImplementationOnce(async () =>
+      Response.json({
+        dailyMetrics: ["2026-11-01", "2026-11-03"].map((date, id) => ({
+          date,
+          id,
+          metric: "steps",
+          unit: "count",
+          value: 50,
+        })),
+        hasMore: false,
+      }),
+    );
+  await connect();
+  await vi.waitFor(() => expect(container.textContent).toContain("Average 50"));
+  expect(container.querySelector(".peak-note")).toBeNull();
 });

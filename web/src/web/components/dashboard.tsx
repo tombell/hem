@@ -31,6 +31,7 @@ const colours = {
   Workouts: "hl-green",
   Imports: "hl-orange",
 } as const;
+const rangeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeZone: "UTC" });
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function Dashboard({
@@ -44,6 +45,7 @@ export function Dashboard({
 }) {
   const sourceResult = useStore(session.$sources);
   const sources = sourceResult.data ?? initialSources;
+  const [editingDates, setEditingDates] = useState(false);
   const [params, update] = useFilters();
   const requestedView = params.get("view");
   const view = views.find((name) => name === requestedView) ?? "Overview";
@@ -97,6 +99,17 @@ export function Dashboard({
   /* eslint-enable typescript/no-unsafe-type-assertion */
   const error = cause?.message;
   const activePreset = end === today ? dates.length : 0;
+  const showDates = editingDates || !dates.length;
+  const title =
+    view !== "Overview" || !dates.length
+      ? view
+      : dates.length === 1
+        ? end === today
+          ? "Today"
+          : "Daily notes"
+        : end === today
+          ? `Last ${dates.length} days`
+          : `${dates.length} days`;
   function preset(days: number) {
     const last = new Date();
     const first = new Date();
@@ -108,8 +121,8 @@ export function Dashboard({
     request?.$store.invalidate();
   }
   return (
-    <div class="min-h-screen lg:grid lg:grid-cols-[232px_1fr]">
-      <aside class="border-b-2 border-dashed border-line bg-surface/85 px-5 pt-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-r-2 lg:border-b-0 lg:border-solid lg:border-r-margin lg:px-4 lg:py-6">
+    <div class="min-h-screen lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
+      <aside class="border-b-2 border-dashed border-line bg-surface/85 px-3 pt-2 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-r-2 lg:border-b-0 lg:border-solid lg:border-r-margin lg:px-4 lg:py-6">
         <div class="flex items-center justify-between lg:px-1">
           <Brand />
           <button
@@ -123,7 +136,7 @@ export function Dashboard({
         </div>
         <nav
           aria-label="Dashboard"
-          class="-mx-5 mt-3 flex gap-1 overflow-x-auto px-5 pt-1 pb-3 lg:mx-0 lg:mt-8 lg:flex-col lg:gap-1.5 lg:px-0 lg:pb-0"
+          class="grid grid-cols-5 pb-1 lg:flex lg:mx-0 lg:mt-8 lg:flex-col lg:gap-1.5 lg:px-0 lg:pb-0"
         >
           {views.map((item) => (
             <button
@@ -131,9 +144,9 @@ export function Dashboard({
               key={item}
               aria-current={view === item ? "page" : undefined}
               onClick={() => update({ view: item })}
-              class={`group flex shrink-0 items-center gap-2.5 px-3 py-1 text-left font-hand text-2xl whitespace-nowrap ${view === item ? "font-bold text-ink" : "font-medium text-muted hover:text-ink"}`}
+              class={`group flex flex-col items-center gap-0.5 py-1 font-hand text-base sm:text-xl lg:flex-row lg:gap-3 lg:px-3 lg:text-2xl whitespace-nowrap ${view === item ? "font-bold text-ink" : "font-medium text-muted hover:text-ink"}`}
             >
-              <Icon name={icons[item]} class="size-4.5" />
+              <Icon name={icons[item]} class="size-6" />
               <span
                 class={`hl ${colours[item]} ${view === item ? "" : "before:opacity-0 group-hover:before:opacity-45"}`}
               >
@@ -143,10 +156,20 @@ export function Dashboard({
           ))}
         </nav>
         <div class="mt-auto hidden border-t-2 border-dashed border-line pt-4 lg:block">
-          <Status />
-          <p class="mt-3 px-3 font-hand text-lg leading-snug text-muted">
-            Recorded data from your selected source. No inferred health scores.
+          <p class="flex items-center gap-2 px-3 text-sm text-muted">
+            <span
+              aria-hidden="true"
+              class="size-2.5 rounded-full border-2 border-marker-green bg-hl-green"
+            />
+            Connected
           </p>
+          {source && (
+            <p class="mt-2 px-3 font-hand text-lg leading-tight text-muted">
+              Last import
+              <br />
+              {dateTime(source.lastImportedAt)}
+            </p>
+          )}
           <button
             type="button"
             class="mt-2 flex w-full items-center gap-2.5 px-3 py-1.5 font-hand text-xl font-semibold text-muted hover:text-danger"
@@ -157,44 +180,35 @@ export function Dashboard({
           </button>
         </div>
       </aside>
-      <main id="main" class="mx-auto w-full max-w-[1400px] px-5 py-6 sm:px-8 lg:px-8 lg:py-8">
-        <header class="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p class="eyebrow">
-              {source ? sourceName(source.source, sources.indexOf(source)) : "Personal health"}
-              {source && <> · Last import {dateTime(source.lastImportedAt)}</>}
-            </p>
-            <h1 class="mt-1 font-hand text-4xl leading-tight font-bold sm:text-5xl">
-              <span class={`hl ${colours[view]}`}>
-                {view === "Overview" ? "Your days, at a glance." : view}
-              </span>
+      <main id="main" class="mx-auto w-full max-w-[1400px] px-4 py-2 sm:px-8 lg:px-8 lg:py-8">
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-5">
+            <h1 class="font-hand text-3xl leading-tight font-bold sm:text-5xl">
+              <span class={`hl ${colours[view]}`}>{title}</span>
             </h1>
-            <p class="mt-1 text-muted">
-              {view === "Overview"
-                ? "Small details. A clearer picture over time."
-                : view === "Metrics"
-                  ? "Explore daily values, with gaps kept visible."
-                  : view === "Sleep"
-                    ? "Recorded sleep stages, shown without combining overlaps."
-                    : view === "Workouts"
-                      ? "Time spent moving, one session at a time."
-                      : "See what arrived and which dates it covers."}
-            </p>
+            {dates.length > 0 && (
+              <p class="text-sm text-muted sm:text-base">
+                {rangeFormat.formatRange(new Date(start), new Date(end))}
+              </p>
+            )}
           </div>
-          <button type="button" class="button" onClick={reload}>
+          <button type="button" class="button shrink-0" onClick={reload}>
             <Icon name="refresh" class="size-4" />
             Refresh
           </button>
         </header>
         <section
           aria-label="Filters"
-          class="sketch mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5"
+          class="filters mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-dashed border-muted/50 pb-2 sm:mt-5 sm:pb-4"
         >
+          {sources.length === 1 && source && (
+            <p class="font-hand text-xl font-semibold text-muted">{sourceName(source.source, 0)}</p>
+          )}
           {sources.length > 1 && (
-            <label class="flex min-w-48 flex-1 items-center gap-2 font-hand text-lg font-semibold text-muted">
+            <label class="flex w-full sm:w-auto sm:min-w-48 sm:flex-1 items-center gap-2 font-hand text-lg font-semibold text-muted">
               <span class="pl-1">Source</span>
               <select
-                class="w-full min-w-0 font-sans"
+                class="w-full min-w-0 font-hand text-xl"
                 value={sourceKey}
                 onChange={(e) => update({ source: e.currentTarget.value })}
               >
@@ -206,20 +220,33 @@ export function Dashboard({
               </select>
             </label>
           )}
-          <div role="group" aria-label="Date range presets" class="flex gap-1">
+          <div role="group" aria-label="Date range presets" class="flex gap-1 max-sm:mx-auto">
             {[7, 30, 90].map((days) => (
               <button
                 type="button"
                 key={days}
                 aria-pressed={activePreset === days}
-                class={`h-9 px-3 font-hand text-xl whitespace-nowrap ${activePreset === days ? "circled font-bold text-ink" : "font-medium text-muted hover:text-ink"}`}
+                class={`h-9 px-2 sm:px-3 font-hand text-lg sm:text-xl whitespace-nowrap ${activePreset === days ? "circled font-bold text-ink" : "font-medium text-muted hover:text-ink"}`}
                 onClick={() => preset(days)}
               >
                 {days} days
               </button>
             ))}
+            <button
+              type="button"
+              class="px-2 font-hand text-lg font-semibold text-accent disabled:cursor-default sm:hidden"
+              disabled={!dates.length}
+              aria-controls="custom-dates"
+              aria-expanded={showDates}
+              onClick={() => setEditingDates(!editingDates)}
+            >
+              {showDates ? "−" : "+"} Custom
+            </button>
           </div>
-          <div class="flex flex-wrap items-center gap-2 font-hand text-lg font-semibold text-muted sm:ml-auto">
+          <div
+            id="custom-dates"
+            class={`${showDates ? "flex" : "hidden"} sm:flex items-center gap-1 font-hand text-lg font-semibold text-muted max-sm:mx-auto sm:gap-2`}
+          >
             <label class="flex items-center gap-2">
               <span class="sr-only sm:not-sr-only">From</span>
               <input
@@ -243,15 +270,18 @@ export function Dashboard({
             </label>
           </div>
         </section>
-        <p class="mt-2 px-1 text-xs text-muted">
+        <p
+          class={`mt-1 text-xs text-muted ${!showDates && source && endpoint === "daily-metrics" ? "max-sm:hidden" : ""}`}
+        >
           {view === "Overview" || view === "Metrics"
             ? "Dates as recorded in the export."
             : `Times shown in ${zone}.`}
           {!source && " No imports yet."}
         </p>
-        <div class="mt-6" aria-live="polite">
+        <div class="mt-3 sm:mt-6" aria-live="polite">
           {!sourceKey ? (
             <Empty
+              icon="imports"
               title="Your data will appear here"
               text="Import health data from Hem, then reconnect to load your sources."
             />
@@ -291,6 +321,7 @@ export function Dashboard({
                   <SleepView rows={data.sleep} />
                 ) : (
                   <Empty
+                    icon="sleep"
                     title="No sleep records in this range"
                     text="Sleep stages will appear once they are included in an import."
                   />
@@ -299,8 +330,11 @@ export function Dashboard({
             </>
           )}
         </div>
-        <footer class="mt-10 border-t-2 border-dashed border-line pt-4 font-hand text-lg text-muted lg:hidden">
-          Recorded data from your selected source. No inferred health scores.
+        <footer class="mt-6 flex items-center justify-between border-t border-dashed border-line py-2 font-hand text-lg text-muted">
+          <span class="lg:hidden">
+            {source && `Last import ${dateTime(source.lastImportedAt)}`}
+          </span>
+          <span class="ml-auto">p. {views.indexOf(view) + 1}</span>
         </footer>
       </main>
     </div>
@@ -321,28 +355,5 @@ function Pencil() {
         stroke-dasharray="90"
       />
     </svg>
-  );
-}
-
-/** Link status and a ticking local clock for the sidebar footer. */
-function Status() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return (
-    <div class="flex items-center justify-between px-3 text-sm text-muted">
-      <span class="flex items-center gap-2">
-        <span
-          aria-hidden="true"
-          class="size-2.5 rounded-full border-2 border-marker-green bg-hl-green"
-        />
-        Link secure
-      </span>
-      <time class="tabular-nums" dateTime={now.toISOString()}>
-        {now.toLocaleTimeString(undefined, { hour12: false })}
-      </time>
-    </div>
   );
 }

@@ -44,6 +44,7 @@ function niceTicks(min: number, max: number) {
   return { lo, hi, ticks };
 }
 
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
 const H = 240;
 const LEFT = 48;
 const RIGHT = 14;
@@ -82,6 +83,7 @@ export function MetricChart({
     if (!element || typeof ResizeObserver === "undefined") {
       return;
     }
+    setWidth(element.clientWidth || 920);
     const observer = new ResizeObserver(() => setWidth(element.clientWidth || 920));
     observer.observe(element);
     return () => observer.disconnect();
@@ -95,31 +97,59 @@ export function MetricChart({
   const x = (index: number) => LEFT + (index + 0.5) * band;
   const y = (value: number) => H - BOTTOM - ((value - lo) / (hi - lo)) * (H - TOP - BOTTOM);
   const series = runs(dates, values);
+  const average = rows.reduce((sum, row) => sum + row.value, 0) / rows.length;
+  const peak = rows.reduce((best, row) => (row.value > best.value ? row : best));
+  const uniquePeak = rows.length > 1 && rows.filter((row) => row.value === peak.value).length === 1;
+  const peakIndex = dates.indexOf(peak.date);
+  const isolated = new Set(
+    series.filter((points) => points.length === 1).map((points) => points[0].index),
+  );
+  const short = dates.length <= 7;
+  const caption = (date: string) =>
+    short ? weekday.format(new Date(date)) : calendarDate(date, false);
+  const labelX = (index: number) => Math.min(W - (short ? 14 : 25), Math.max(LEFT, x(index)));
   // Thin the pens on dense ranges so daily swings stay readable.
   const pen = Math.min(3.5, Math.max(1.75, band * 0.6));
   const highlighter = Math.min(10, Math.max(3, band * 1.6));
   // Evenly spaced labels, anchored on the most recent day.
-  const maxLabels = Math.max(2, Math.min(7, Math.floor((W - LEFT) / 72)));
+  const maxLabels = Math.max(2, Math.min(7, Math.floor((W - LEFT) / (short ? 36 : 72))));
   const labelStep = Math.max(1, Math.ceil((dates.length - 1) / (maxLabels - 1)));
   const labelled = new Set(
     dates.map((_, i) => i).filter((i) => (dates.length - 1 - i) % labelStep === 0),
   );
   const activeDate = active === undefined ? undefined : dates[active];
-  const describe = (date: string) => {
-    const value = values.get(date);
-    return value === undefined ? "no record" : `${number.format(value)} ${unit}`;
-  };
   const activeValue = activeDate === undefined ? undefined : values.get(activeDate);
   const missing = dates.some((date) => !values.has(date));
   return (
     <>
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-hand text-lg font-semibold text-muted">
+        {rows.length > 1 && (
+          <span>
+            <span
+              aria-hidden="true"
+              class="mr-2 inline-block w-6 border-t border-dashed border-muted align-middle"
+            />
+            Average {number.format(average)} {unitLabel(unit)}
+          </span>
+        )}
+        {uniquePeak && (
+          <span class="peak-note">
+            High of {number.format(peak.value)}
+            {unitLabel(unit) && ` ${unit}`} on {calendarDate(peak.date)}
+          </span>
+        )}
+      </div>
       <div class="relative" ref={frame}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           aria-label={`Daily ${unit} values from ${dates[0]} to ${dates.at(-1)}. Exact values are in the table below.`}
           class="w-full overflow-visible select-none"
-          onPointerLeave={() => setActive(undefined)}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== "touch") {
+              setActive(undefined);
+            }
+          }}
         >
           <defs>
             {/* Pencil scribble: a zigzag drawn across each missing day. */}
@@ -180,39 +210,51 @@ export function MetricChart({
               </text>
             </g>
           ))}
-          {dates.map((date, i) =>
-            labelled.has(i) ? (
-              <text
-                key={date}
-                x={x(i)}
-                y={H - 6}
-                text-anchor={
-                  dates.length === 1
-                    ? "middle"
-                    : i === 0
-                      ? "start"
-                      : i === dates.length - 1
-                        ? "end"
-                        : "middle"
-                }
-                dx={
-                  dates.length === 1
-                    ? 0
-                    : i === 0
-                      ? -band / 2
-                      : i === dates.length - 1
-                        ? band / 2
-                        : 0
-                }
-                class="fill-muted font-hand"
-                font-size="17"
-                font-weight="600"
-              >
-                {calendarDate(date, false)}
-              </text>
-            ) : null,
+          {rows.length > 1 && (
+            <line
+              x1={LEFT}
+              x2={W - RIGHT}
+              y1={y(average)}
+              y2={y(average)}
+              class="stroke-muted"
+              stroke-dasharray="5 5"
+              stroke-width="1.5"
+            />
           )}
-          {active !== undefined && (
+          {dates.map((date, i) => {
+            const current = activeDate === date;
+            if (
+              !current &&
+              (!labelled.has(i) ||
+                (activeDate &&
+                  active !== undefined &&
+                  Math.abs(labelX(active) - labelX(i)) < (short ? 34 : 58)))
+            ) {
+              return null;
+            }
+            return (
+              <g key={date} transform={`translate(${labelX(i)} ${H - 6})`}>
+                {current && (
+                  <path
+                    d="M-18 -10L17 -13 -14 -6 18 -8 -16 -1 17 -3"
+                    transform={short ? undefined : "scale(1.5 1)"}
+                    class="stroke-hl-yellow"
+                    fill="none"
+                    stroke-width="5"
+                  />
+                )}
+                <text
+                  text-anchor="middle"
+                  class={current ? "fill-ink font-hand" : "fill-muted font-hand"}
+                  font-size="17"
+                  font-weight="600"
+                >
+                  {caption(date)}
+                </text>
+              </g>
+            );
+          })}
+          {activeDate && active !== undefined && (
             <line
               x1={x(active)}
               x2={x(active)}
@@ -227,12 +269,13 @@ export function MetricChart({
           {series.map((points) => {
             const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.index)},${y(p.value)}`).join(" ");
             return (
-              <g key={points[0].index} filter={`url(#${rough})`}>
+              <g key={points[0].index}>
                 {/* A wide highlighter pass under a narrower marker line. */}
                 <path
                   d={d}
                   fill="none"
                   class="stroke-hl-yellow"
+                  filter={`url(#${rough})`}
                   stroke-width={highlighter}
                   stroke-linecap="round"
                   stroke-linejoin="round"
@@ -251,7 +294,7 @@ export function MetricChart({
           })}
           {dates.map((date, i) => {
             const value = values.get(date);
-            if (value === undefined || (band < 12 && i !== active)) {
+            if (value === undefined || (band < 12 && i !== active && !isolated.has(i))) {
               return null;
             }
             return (
@@ -269,6 +312,16 @@ export function MetricChart({
               />
             );
           })}
+          {uniquePeak && (
+            <path
+              transform={`translate(${x(peakIndex)} ${y(peak.value)})`}
+              d="M4 -10C-13 -14 -18 8 -3 10S15 -6 6 -9Q2 -11 -4 -9"
+              fill="none"
+              class="stroke-ink"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          )}
           {dates.map((date, i) => (
             <rect
               key={date}
@@ -277,21 +330,24 @@ export function MetricChart({
               y={TOP}
               height={H - TOP - BOTTOM}
               fill="transparent"
-              onPointerEnter={() => setActive(i)}
-            >
-              <title>
-                {date}: {describe(date)}
-              </title>
-            </rect>
+              onPointerEnter={(event) => {
+                if (event.pointerType !== "touch") {
+                  setActive(i);
+                }
+              }}
+              onPointerDown={(event) =>
+                setActive(event.pointerType === "touch" && active === i ? undefined : i)
+              }
+            />
           ))}
         </svg>
         {active !== undefined && activeDate !== undefined && (
           <div
             aria-hidden="true"
-            class="pointer-events-none absolute top-0 rotate-[-1.5deg] border-2 border-ink bg-hl-yellow px-3 py-1.5 whitespace-nowrap shadow-[3px_4px_0_rgb(35_40_58/0.18)]"
+            class="chart-note pointer-events-none absolute w-32 -rotate-2 bg-hl-yellow px-2 py-1.5 text-center shadow-[2px_3px_0_rgb(35_40_58/0.15)]"
             style={{
-              left: `${(x(active) / W) * 100}%`,
-              transform: `translateX(${active > dates.length / 2 ? "calc(-100% - 12px)" : "12px"})`,
+              left: `clamp(0px, ${x(active) - 64}px, 100% - 128px)`,
+              top: `${activeValue === undefined ? 0 : y(activeValue) < 94 ? y(activeValue) + 17 : y(activeValue) - 84}px`,
             }}
           >
             <p class="font-hand text-lg leading-none font-semibold">{calendarDate(activeDate)}</p>
@@ -330,6 +386,7 @@ export function Sparkline({
   const min = Math.min(...rows.map((row) => row.value));
   const max = Math.max(...rows.map((row) => row.value));
   const span = max - min || 1;
+  const latest = rows.at(-1);
   const x = (index: number) => ((index + 0.5) / dates.length) * 100;
   const y = (value: number) => 28 - ((value - min) / span) * 24;
   return (
@@ -337,7 +394,7 @@ export function Sparkline({
       viewBox="0 0 100 32"
       preserveAspectRatio="none"
       aria-hidden="true"
-      class="h-9 w-full overflow-visible"
+      class="h-8 sm:h-9 w-full overflow-visible"
     >
       {runs(dates, values).map((points) => (
         <path
@@ -354,6 +411,15 @@ export function Sparkline({
           vector-effect="non-scaling-stroke"
         />
       ))}
+      {latest && (
+        <path
+          d={`M${x(dates.indexOf(latest.date))} ${y(latest.value)}h0.01`}
+          style={{ stroke: `var(--color-${marker})` }}
+          stroke-linecap="round"
+          stroke-width="7"
+          vector-effect="non-scaling-stroke"
+        />
+      )}
     </svg>
   );
 }

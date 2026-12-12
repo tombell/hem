@@ -44,10 +44,13 @@ export function SleepView({ rows }: { rows: Array<Sleep> }) {
   return (
     <div class="space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <p class="subtle max-w-2xl">
-          Grouped by night: records that start before midday belong to the previous evening. Each
-          interval is shown separately, including overlaps and time in bed.
-        </p>
+        <details class="max-w-2xl">
+          <summary>How nights are grouped</summary>
+          <p class="subtle">
+            Records that start before midday belong to the previous evening. Each interval is shown
+            separately, including overlaps and time in bed.
+          </p>
+        </details>
         <ul
           class="flex flex-wrap gap-x-5 gap-y-1 font-hand text-lg font-semibold"
           aria-label="Sleep stages"
@@ -91,13 +94,13 @@ export function SleepView({ rows }: { rows: Array<Sleep> }) {
             </div>
             <div class="mt-4 grid grid-cols-[84px_1fr] gap-x-3 sm:grid-cols-[104px_1fr]">
               <div />
-              <div class="relative h-6 font-hand text-base font-semibold text-muted">
+              <div class="@container relative h-6 font-hand text-base font-semibold text-muted">
                 {ticks
-                  .filter((tick) => position(tick) > 3 && position(tick) < 97)
-                  .map((tick) => (
+                  .filter((tick) => position(tick) > 4 && position(tick) < 96)
+                  .map((tick, i) => (
                     <span
                       key={tick}
-                      class="absolute -translate-x-1/2 whitespace-nowrap tabular-nums"
+                      class={`absolute -translate-x-1/2 whitespace-nowrap tabular-nums ${i % Math.ceil(ticks.length / 3) !== 0 ? "hidden @[560px]:block" : ""}`}
                       style={{ left: `${position(tick)}%` }}
                     >
                       {new Date(tick).toLocaleTimeString(undefined, { hour: "numeric" })}

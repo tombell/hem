@@ -14,20 +14,23 @@ export function WorkoutsView({ rows }: { rows: Array<Workout> }) {
           {rows.length}
         </span>
       </h2>
-      <DataTable headings={["Activity", "Started", "Duration", "Distance", "Energy"]}>
+      <DataTable journal headings={["Activity", "Started", "Duration", "Distance", "Energy"]}>
         {[...rows].toReversed().map((row) => (
           <tr key={row.id}>
-            <td class="font-bold">{label(row.activityType)}</td>
-            <td>{dateTime(row.start)}</td>
-            <td>{quantity(row.duration)}</td>
-            <td>{quantity(row.distance)}</td>
-            <td>{quantity(row.activeEnergy)}</td>
+            <td data-label="Activity" class="font-bold">
+              {label(row.activityType)}
+            </td>
+            <td data-label="Started">{dateTime(row.start)}</td>
+            <td data-label="Duration">{quantity(row.duration)}</td>
+            <td data-label="Distance">{quantity(row.distance)}</td>
+            <td data-label="Energy">{quantity(row.activeEnergy)}</td>
           </tr>
         ))}
       </DataTable>
     </section>
   ) : (
     <Empty
+      icon="workouts"
       title="No workouts in this range"
       text="Choose another date range to explore your activity."
     />

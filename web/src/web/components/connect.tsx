@@ -55,9 +55,7 @@ export function Connect({
       <div class="w-full max-w-md">
         <Brand />
         <p class="eyebrow mt-10">
-          <span class="underline-drawn [--ul:var(--color-marker-blue)]">
-            Secure, read-only link
-          </span>
+          <span class="underline-drawn [--ul:var(--color-marker-blue)]">Read-only dashboard</span>
         </p>
         <h1 class="mt-3 font-hand text-5xl leading-[1.05] font-bold">
           A little <span class="hl hl-pink">perspective</span>

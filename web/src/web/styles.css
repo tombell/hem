@@ -15,7 +15,7 @@
   --color-paper: #fbf7ee;
   --color-surface: #fffdf7;
   --color-line: #d8d0bf;
-  --color-grid: #dfe8f1;
+  --color-grid: #e6ebee;
   --color-margin: #f2b8b5;
   --color-accent: #2453c7;
   --color-danger: #c2255c;
@@ -53,7 +53,7 @@
   }
   body {
     @apply m-0 bg-paper text-[0.9375rem] text-ink antialiased;
-    /* Grid paper: fine squares with a stronger line every fifth square. */
+    /* Grid paper: fine blue squares. */
     background-image:
       linear-gradient(var(--color-grid) 1px, transparent 1px),
       linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
@@ -71,7 +71,7 @@
   }
   input,
   select {
-    @apply h-9 border-2 border-ink/70 bg-surface px-3 text-sm text-ink;
+    @apply h-9 border border-ink/70 bg-surface px-3 text-sm text-ink;
     border-radius: var(--sketch-radius);
   }
   input::placeholder {
@@ -94,7 +94,7 @@
   }
   td {
     @apply px-3 py-2 text-sm tabular-nums;
-    border-top: 1.5px dashed var(--color-line);
+    border-top: 1px dashed var(--color-line);
   }
   thead + tbody tr:first-child td {
     border-top: 0;
@@ -294,5 +294,109 @@
   }
   to {
     stroke-dashoffset: 0;
+  }
+}
+
+@layer components {
+  .filters input,
+  .filters select {
+    @apply rounded-none border-0 border-b border-ink/70 bg-transparent px-1;
+  }
+  .filters input:focus,
+  .filters select:focus {
+    @apply border-accent bg-surface;
+  }
+  .button,
+  .metric-card {
+    @apply border border-ink/75;
+  }
+  .button::before,
+  .metric-card::before {
+    opacity: 0.5;
+  }
+  .metric-card:nth-child(4n + 2) {
+    border-radius: 12px 180px 18px 130px / 140px 9px 185px 13px;
+  }
+  .metric-card:nth-child(4n + 3) {
+    border-radius: 95px 9px 110px 15px / 12px 140px 8px 125px;
+  }
+  .metric-card:nth-child(4n) {
+    border-radius: 8px 95px 12px 130px / 110px 8px 170px 9px;
+  }
+  .metric-card[aria-pressed="true"] {
+    @apply border-ink;
+    box-shadow:
+      inset 0 0 0 1px var(--color-ink),
+      3px 4px var(--color-ink);
+  }
+  .metric-card[aria-pressed="true"]::before {
+    opacity: 1;
+  }
+  .metric-card[aria-pressed="true"] > span:first-child > span {
+    position: relative;
+    color: var(--color-ink);
+  }
+  .metric-card[aria-pressed="true"] > span:first-child > span::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -5px;
+    height: 7px;
+    background: var(--pen);
+    mask: var(--mask-underline) center / 100% 100%;
+  }
+  .metric-card .circled {
+    --circle: var(--pen);
+  }
+  .chart-note {
+    border-radius: var(--sketch-radius);
+    border: 1px solid var(--color-ink);
+  }
+  .peak-note {
+    @apply relative -rotate-1 bg-paper px-3 py-1 text-ink;
+  }
+  .peak-note::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    left: -12px;
+    width: 32px;
+    height: 11px;
+    rotate: -28deg;
+    background: repeating-linear-gradient(45deg, #9fd8ff99 0 4px, #d5edff99 4px 8px);
+  }
+  nav [aria-current] .hl::before {
+    animation: swipe 260ms ease-out;
+  }
+}
+@keyframes swipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (width < 40rem) {
+  .journal,
+  .journal tbody,
+  .journal tr {
+    display: block;
+  }
+  .journal thead {
+    @apply sr-only;
+  }
+  .journal tr {
+    @apply border-t border-dashed border-line py-2;
+  }
+  .journal td {
+    @apply flex justify-between gap-3 border-0 px-0 py-1 text-right;
+    overflow-wrap: anywhere;
+  }
+  .journal td::before {
+    content: attr(data-label);
+    @apply mr-auto shrink-0 font-hand text-base leading-5 font-semibold text-muted;
+  }
+  .journal td:first-child {
+    @apply font-bold;
   }
 }

@@ -4,7 +4,19 @@ import type { DailyMetric } from "../data";
 import { calendarDate } from "../date-time";
 import { DataTable } from "./data-table";
 import { Empty } from "./empty";
+import { Icon } from "./icons";
 import { markers, MetricChart, Sparkline } from "./metric-chart";
+
+const metricIcons = new Map<string, "energy" | "exercise" | "stand" | "steps" | "distance">([
+  ["activeEnergy", "energy"],
+  ["exerciseTime", "exercise"],
+  ["standTime", "stand"],
+  ["steps", "steps"],
+  ["walkingRunningDistance", "distance"],
+] as const);
+function metricName(metric: string) {
+  return metric === "walkingRunningDistance" ? "Walking & running" : label(metric);
+}
 
 /** Card tilts, cycled so the overview reads like notes pinned to a board. */
 const tilts = [
@@ -34,7 +46,7 @@ export function MetricsView({
   return groups.length ? (
     <>
       {overview && (
-        <div class="mb-6 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-4">
+        <div class="mb-6 grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-4">
           {groups.map((group, index) => {
             const latest = group.rows.at(-1);
             if (!latest) {
@@ -44,25 +56,29 @@ export function MetricsView({
             return (
               <button
                 type="button"
-                class={`sketch wiggle flex flex-col p-3 text-left sm:p-4 ${tilts[index % tilts.length]} ${current ? "bg-hl-yellow/45 shadow-[3px_4px_0_var(--color-ink)]" : "hover:bg-hl-yellow/20"}`}
+                class={`metric-card sketch wiggle flex min-w-0 flex-col p-3 text-left sm:p-4 ${tilts[index % tilts.length]} ${current ? "bg-hl-yellow/45" : "hover:bg-hl-yellow/20"}`}
                 key={group.key}
+                style={{ "--pen": `var(--color-${marker(group.key)})` }}
                 aria-pressed={current}
                 onClick={() => onSelectMetric(group.key)}
               >
-                <p class="font-hand text-xl leading-tight font-semibold text-muted">
-                  {label(group.metric)}
-                </p>
-                <p class="mt-1 text-2xl font-extrabold tabular-nums">
-                  {number.format(latest.value)}{" "}
-                  <span class="text-sm font-semibold text-muted">{unitLabel(group.unit)}</span>
-                </p>
-                <div class="mt-2">
+                <span class="flex w-full items-start justify-between gap-1 font-hand text-lg leading-5 font-semibold text-muted sm:text-xl">
+                  <span>{metricName(group.metric)}</span>
+                  <Icon
+                    name={metricIcons.get(group.metric) ?? "metrics"}
+                    class="size-5 text-[var(--pen)]"
+                  />
+                </span>
+                <span class="mt-auto pt-2 sm:pt-3 text-xl font-extrabold tabular-nums sm:text-2xl">
+                  <span class={current ? "circled" : ""}>{number.format(latest.value)}</span>{" "}
+                  <span class="ml-1 text-sm font-semibold text-muted">{unitLabel(group.unit)}</span>
+                </span>
+                <span class="mt-2 sm:mt-3 w-full">
                   <Sparkline rows={group.rows} dates={dates} marker={marker(group.key)} />
-                </div>
-                <p class="mt-2 text-xs text-muted">
-                  Latest<span class="hidden sm:inline"> recorded</span> ·{" "}
-                  {calendarDate(latest.date)}
-                </p>
+                </span>
+                <span class="mt-1 sm:mt-2 text-xs text-muted">
+                  Latest · {calendarDate(latest.date, false)}
+                </span>
               </button>
             );
           })}
@@ -77,7 +93,7 @@ export function MetricsView({
                   class="underline-drawn"
                   style={{ "--ul": `var(--color-${marker(selected.key)})` }}
                 >
-                  {label(selected.metric)}
+                  {metricName(selected.metric)}
                 </span>
               </h2>
               <p class="mt-3 subtle">
@@ -85,16 +101,16 @@ export function MetricsView({
                 {selected.rows.length} of {dates.length} days recorded
               </p>
             </div>
-            <label class="flex items-center gap-3 font-hand text-lg font-semibold text-muted">
+            <label class="flex min-w-0 items-center gap-3 font-hand text-lg font-semibold text-muted">
               Metric
               <select
-                class="font-sans"
+                class="min-w-0 font-sans"
                 value={selected.key}
                 onChange={(e) => onSelectMetric(e.currentTarget.value)}
               >
                 {groups.map((group) => (
                   <option key={group.key} value={group.key}>
-                    {label(group.metric)} · {group.unit}
+                    {metricName(group.metric)} · {group.unit}
                   </option>
                 ))}
               </select>
@@ -127,6 +143,7 @@ export function MetricsView({
     </>
   ) : (
     <Empty
+      icon="metrics"
       title="No daily metrics in this range"
       text="Try another date range or source. Missing records are never counted as zero."
     />
