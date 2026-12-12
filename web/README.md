@@ -6,7 +6,7 @@
 
 Hem Web is the HTTP API and SQLite data store for health data exported by the [Hem](../app/README.md) iOS app.
 
-See [docs/](./docs/) for workspace layout, tooling, database details, and dashboard internals.
+See [docs/](./docs/) for workspace layout, tooling, and database details.
 
 ## Requirements
 
@@ -31,17 +31,16 @@ Git ignores `.env`. Process environment variables override `.env`.
 
 ### Configuration
 
-| Variable                             | Default           | Description                                                                                    |
-| ------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------- |
-| `HERMES_HEALTH_BEARER_TOKEN`         | required          | Bearer token for Apple Health import and query endpoints.                                      |
-| `HERMES_HEALTH_DASHBOARD_TOKEN`      | unset             | Optional read-only token for dashboard queries. Must differ from `HERMES_HEALTH_BEARER_TOKEN`. |
-| `HERMES_HEALTH_DB_PATH`              | `data/hem.sqlite` | SQLite database path.                                                                          |
-| `HERMES_HEALTH_MAX_BODY_BYTES`       | `5242880`         | Maximum JSON import body size in bytes.                                                        |
-| `HERMES_HEALTH_PUBLIC_URL`           | `/`               | HTTP, HTTPS, or absolute-path OpenAPI server URL.                                              |
-| `HERMES_HEALTH_RATE_LIMIT_MAX`       | `300`             | Requests allowed per client IP and window.                                                     |
-| `HERMES_HEALTH_RATE_LIMIT_WINDOW_MS` | `60000`           | In-memory rate-limit window in milliseconds.                                                   |
-| `HOST`                               | `127.0.0.1`       | Listen address.                                                                                |
-| `PORT`                               | `3000`            | Listen port.                                                                                   |
+| Variable                             | Default           | Description                                               |
+| ------------------------------------ | ----------------- | --------------------------------------------------------- |
+| `HERMES_HEALTH_BEARER_TOKEN`         | required          | Bearer token for Apple Health import and query endpoints. |
+| `HERMES_HEALTH_DB_PATH`              | `data/hem.sqlite` | SQLite database path.                                     |
+| `HERMES_HEALTH_MAX_BODY_BYTES`       | `5242880`         | Maximum JSON import body size in bytes.                   |
+| `HERMES_HEALTH_PUBLIC_URL`           | `/`               | HTTP, HTTPS, or absolute-path OpenAPI server URL.         |
+| `HERMES_HEALTH_RATE_LIMIT_MAX`       | `300`             | Requests allowed per client IP and window.                |
+| `HERMES_HEALTH_RATE_LIMIT_WINDOW_MS` | `60000`           | In-memory rate-limit window in milliseconds.              |
+| `HOST`                               | `127.0.0.1`       | Listen address.                                           |
+| `PORT`                               | `3000`            | Listen port.                                              |
 
 ## Running
 
@@ -56,21 +55,6 @@ Operational endpoints do not require authentication:
 - `GET /health` returns process liveness.
 - `GET /ready` checks process and SQLite readiness.
 - `GET /openapi.json` serves the OpenAPI 3.1 document.
-
-## Dashboard
-
-The dashboard is a read-only view of imported data. Set `HERMES_HEALTH_DASHBOARD_TOKEN` to a separate long random token in `.env`, then build and start the server:
-
-```sh
-pnpm build
-pnpm start
-```
-
-Open `http://127.0.0.1:3000/dashboard/` and enter the dashboard token. The token stays in tab memory and clears on reload or disconnect. It can read Apple Health query endpoints, but it cannot import data. `HERMES_HEALTH_BEARER_TOKEN` continues to work for the iOS app. If you leave `HERMES_HEALTH_DASHBOARD_TOKEN` unset, API behavior does not change.
-
-When a reverse proxy strips a prefix such as `/hem`, open `/hem/dashboard/`. Dashboard assets and API requests resolve relative to that path, so the same image works directly and behind the proxy.
-
-The dashboard shows daily metric charts and values, workouts, individual sleep intervals, and import history. It stores filters in the URL and never writes health records or tokens to browser storage. Select one export source at a time to avoid combining duplicate data across devices. Date ranges span at most 366 days. Queries follow pagination and show an error instead of incomplete totals.
 
 ## API
 
@@ -145,8 +129,8 @@ Application logs write structured JSON and omit request bodies and query paramet
 
 ```sh
 pnpm install
-pnpm dev     # server and dashboard with reload
-pnpm check   # format, lint, typecheck, test, build
+pnpm dev     # server with reload
+pnpm check   # format, lint, typecheck, test
 ```
 
 See [docs/architecture.md](./docs/architecture.md) for the workspace layout and commands.

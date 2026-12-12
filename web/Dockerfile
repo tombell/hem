@@ -13,13 +13,6 @@ ENV npm_config_build_from_source=true
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
-FROM deps AS web
-RUN CI=true pnpm install --frozen-lockfile
-COPY index.html vite.config.ts tsconfig.base.json ./
-COPY src/contract/ ./src/contract/
-COPY src/web/ ./src/web/
-RUN pnpm build
-
 FROM ${NODE_IMAGE}
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
@@ -30,7 +23,6 @@ COPY --from=deps /app/node_modules/ ./node_modules/
 COPY package.json ./
 COPY src/server/ ./src/server/
 COPY src/contract/ ./src/contract/
-COPY --from=web /app/dist/ ./dist/
 RUN install -d -o node -g node -m 0700 /data
 USER node
 EXPOSE 3000

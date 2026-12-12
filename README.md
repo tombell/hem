@@ -4,14 +4,14 @@
 
 # Hem
 
-Hem exports Apple Health data from iOS to your own self-hosted HTTP API, SQLite store, and read-only dashboard.
+Hem exports Apple Health data from iOS to your own self-hosted HTTP API and SQLite store.
 
 ## Repository layout
 
 | Path   | Project | Description                                               |
 | ------ | ------- | --------------------------------------------------------- |
 | `app/` | Hem App | iOS app for exporting HealthKit data ([README](app/README.md)) |
-| `web/` | Hem Web | Fastify API, SQLite store, and Preact dashboard ([README](web/README.md)) |
+| `web/` | Hem Web | HTTP API and SQLite store ([README](web/README.md)) |
 
 ## Development
 
@@ -23,8 +23,8 @@ Tool versions (`node` and `pnpm`) are managed by [mise](https://mise.jdx.dev/) v
 mise install
 cd web
 pnpm install
-pnpm dev     # server and dashboard with reload
-pnpm check   # format, lint, typecheck, test, build
+pnpm dev     # server with reload
+pnpm check   # format, lint, typecheck, test
 ```
 
 ### App

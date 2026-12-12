@@ -1,6 +1,5 @@
 enableGlobalVirtualStore: false
 allowBuilds:
   better-sqlite3: true
-  esbuild: true
 minimumReleaseAgeExclude:
   - "@cloudflare/oxlint-config@0.2.0"

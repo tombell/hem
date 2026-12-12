@@ -1,4 +1,4 @@
-// Rebuilds data/sample.sqlite with fictional health data for dashboard development.
+// Rebuilds data/sample.sqlite with fictional health data for local development.
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
