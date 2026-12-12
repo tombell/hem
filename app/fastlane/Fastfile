@@ -1,0 +1,100 @@
+require "open3"
+require "tempfile"
+
+default_platform(:ios)
+
+APP_DIR = File.expand_path("..", __dir__)
+PROJECT = File.join(APP_DIR, "Hem.xcodeproj")
+SCHEME = "Hem"
+TARGET = "Hem"
+SIMULATOR = ENV.fetch("SIMULATOR", "iPhone 17")
+BETA_TAG_PREFIX = "app/beta/"
+# TestFlight rejects "What to Test" notes longer than 4000 characters.
+CHANGELOG_LIMIT = 4000
+
+platform :ios do
+  desc "Run the test suite on the simulator used by the Makefile"
+  lane :test do
+    run_test_suite
+  end
+
+  desc "Test, build and upload a new build to TestFlight for internal testing"
+  lane :beta do
+    ensure_git_status_clean
+    setup_ci
+    api_key = app_store_connect_api_key
+
+    run_test_suite
+
+    version = get_version_number(xcodeproj: PROJECT, target: TARGET)
+    build = latest_testflight_build_number(initial_build_number: 0).to_i + 1
+    changelog = beta_changelog
+
+    begin
+      increment_build_number(xcodeproj: PROJECT, build_number: build.to_s)
+
+      with_api_key_file(api_key) do |key_path|
+        xcargs = [
+          "-allowProvisioningUpdates",
+          "-authenticationKeyPath #{key_path.shellescape}",
+          "-authenticationKeyID #{api_key[:key_id].shellescape}",
+          "-authenticationKeyIssuerID #{api_key[:issuer_id].shellescape}"
+        ].join(" ")
+
+        build_app(
+          project: PROJECT,
+          scheme: SCHEME,
+          configuration: "Release",
+          export_method: "app-store",
+          xcargs: xcargs,
+          export_xcargs: xcargs,
+          # Keep the build number set above so it matches the beta tag.
+          export_options: { manageAppVersionAndBuildNumber: false },
+          clean: true
+        )
+      end
+
+      upload_to_testflight(changelog: changelog, distribute_external: false)
+
+      tag = "#{BETA_TAG_PREFIX}#{version}-#{build}"
+      add_git_tag(tag: tag)
+      push_git_tags(tag: tag)
+    ensure
+      # TestFlight owns the build number; never leave the bump in the working copy.
+      sh("git", "-C", APP_DIR, "checkout", "--", ".", log: false)
+    end
+  end
+end
+
+def run_test_suite
+  run_tests(
+    project: PROJECT,
+    scheme: SCHEME,
+    configuration: "Debug",
+    device: SIMULATOR
+  )
+end
+
+# Commit subjects touching app/ since the last beta tag.
+def beta_changelog
+  last_tag, status = Open3.capture2(
+    "git", "-C", APP_DIR, "describe", "--tags", "--abbrev=0", "--match", "#{BETA_TAG_PREFIX}*",
+    err: File::NULL
+  )
+  range = status.success? ? ["#{last_tag.strip}..HEAD"] : ["--max-count=20"]
+  log = sh("git", "-C", APP_DIR, "log", "--no-merges", "--format=- %s", *range, "--", ".", log: false).strip
+  log = "No app changes since the last beta." if log.empty?
+  log.length > CHANGELOG_LIMIT ? "#{log[0, CHANGELOG_LIMIT - 1]}…" : log
+end
+
+# xcodebuild needs the API key as a file; write one when it came from env content.
+def with_api_key_file(api_key)
+  path = ENV["APP_STORE_CONNECT_API_KEY_KEY_FILEPATH"]
+  return yield(File.expand_path(path)) if path && !path.empty?
+
+  Tempfile.create(["AuthKey_#{api_key[:key_id]}", ".p8"]) do |file|
+    file.write(api_key[:key])
+    file.flush
+    yield(file.path)
+  end
+end
