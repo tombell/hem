@@ -1,12 +1,12 @@
 # Built for linux/arm64. All stages use the same pinned Node image so the
 # native better-sqlite3 module matches the runtime.
-ARG NODE_IMAGE=docker.io/library/node:24.22.2-bookworm-slim@sha256:e80dee4ed3709cf1f8004e34ecfb90df71b7eac8ba0d7d6222ba238a823d1eea
+ARG NODE_IMAGE=docker.io/library/node:26.15.0-bookworm-slim@sha256:a0e1c1ed992a6d4cd095b532032e594cc2f8429fafc572762afcc6e30194ada0
 
 FROM ${NODE_IMAGE} AS deps
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
-RUN npm install --global pnpm@11.8.0
+RUN npm install --global pnpm@12.28.0
 WORKDIR /app
 # Compile better-sqlite3 locally instead of downloading a prebuilt binary.
 ENV npm_config_build_from_source=true
