@@ -72,6 +72,46 @@ make build
 
 The response fixtures in `HemTests/Fixtures/HemWeb` mirror Hem Web's `/openapi.json` import response schema.
 
+## Releasing to TestFlight
+
+Builds go to TestFlight for internal testing through [fastlane](https://fastlane.tools). Ruby is pinned in `mise.toml` and fastlane in `Gemfile.lock`.
+
+### One-time setup
+
+1. In App Store Connect, go to Users and Access → Integrations → App Store Connect API and create a team key with the App Manager or Admin role. Download the `.p8` file (it can only be downloaded once) and keep it outside the repository.
+2. Export the key details, for example in `~/.config/fish/config.fish`:
+
+   ```fish
+   set -gx APP_STORE_CONNECT_API_KEY_KEY_ID <key id>
+   set -gx APP_STORE_CONNECT_API_KEY_ISSUER_ID <issuer id>
+   set -gx APP_STORE_CONNECT_API_KEY_KEY_FILEPATH ~/.appstoreconnect/AuthKey_<key id>.p8
+   ```
+
+   In CI, set `APP_STORE_CONNECT_API_KEY_KEY` to the key contents instead of a file path.
+3. Install the tools:
+
+   ```fish
+   mise install
+   bundle install
+   ```
+
+4. In TestFlight, make sure the internal testing group has automatic distribution turned on, so new builds reach testers without a manual step.
+
+### Uploading a build
+
+```fish
+make beta
+```
+
+`make beta` requires a clean git tree. It runs the tests, builds a signed App Store export (automatic signing, with `-allowProvisioningUpdates` authenticated by the API key), and uploads it. The "What to Test" notes are the commit subjects under `app/` since the last `app/beta/*` tag. After a successful upload, the commit is tagged `app/beta/<version>-<build>` (for example `app/beta/1.2-10`) and the tag is pushed.
+
+`bundle exec fastlane test` runs the same tests as `make test` through fastlane.
+
+### Versions
+
+- **Build number:** TestFlight is the source of truth. Each beta uses the latest TestFlight build number + 1. The bump is made only for the build and discarded afterwards, so `CURRENT_PROJECT_VERSION` in the project is a placeholder and is never committed.
+- **Marketing version:** bump `MARKETING_VERSION` by hand in its own commit when starting a new version.
+
 ## Release check
 
 HealthKit can represent samples where `startDate == endDate`; Hem preserves those timestamps and does not invent a duration. Before release, inspect a real-device export for instant quantity/category samples. If present, Hem Web must accept `end >= start` for sample intervals.
