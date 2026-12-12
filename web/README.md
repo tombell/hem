@@ -2,43 +2,42 @@
 
 Hem Web is the HTTP API and SQLite data store for health data exported by the [Hem](https://github.com/tombell/hem-app) iOS app.
 
-Implementation detail (workspace layout, tooling, database, dashboard internals) lives in [docs/](./docs/).
+See [docs/](./docs/) for workspace layout, tooling, database details, and dashboard internals.
 
 ## Requirements
 
-- Node.js LTS (managed by [mise](https://mise.jdx.dev/) via `.mise.toml`)
-- pnpm
-- SQLite CLI for backup and restore operations
+- Node.js and pnpm, managed by [mise](https://mise.jdx.dev/) via `mise.toml`
+- SQLite CLI for backup and restore
 
 ## Setup
 
 ```sh
 mise install
 pnpm install
-cp .env.example .env # or create .env manually
+cp .env.example .env
 ```
 
-At minimum, configure a high-entropy bearer token:
+Set a long random bearer token in `.env`:
 
 ```dotenv
 HERMES_HEALTH_BEARER_TOKEN=replace-with-a-long-random-secret
 ```
 
-`.env` is ignored by Git. Environment variables already present in the process take precedence over `.env` files.
+Git ignores `.env`. Process environment variables override `.env`.
 
 ### Configuration
 
-| Variable                             | Default                       | Description                                                                        |
-| ------------------------------------ | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `HERMES_HEALTH_BEARER_TOKEN`         | required                      | Bearer token for Apple Health endpoints.                                           |
-| `HERMES_HEALTH_DASHBOARD_TOKEN`      | unset                         | Optional read-only token for dashboard queries. Must differ from the import token. |
-| `HERMES_HEALTH_DB_PATH`              | `apps/server/data/hem.sqlite` | SQLite database path.                                                              |
-| `HERMES_HEALTH_MAX_BODY_BYTES`       | `5242880`                     | Maximum JSON import body size.                                                     |
-| `HERMES_HEALTH_PUBLIC_URL`           | `/`                           | HTTP(S) or absolute-path OpenAPI server URL.                                       |
-| `HERMES_HEALTH_RATE_LIMIT_MAX`       | `300`                         | Requests allowed per client IP and window.                                         |
-| `HERMES_HEALTH_RATE_LIMIT_WINDOW_MS` | `60000`                       | In-memory rate-limit window in milliseconds.                                       |
-| `HOST`                               | `127.0.0.1`                   | Listen address.                                                                    |
-| `PORT`                               | `3000`                        | Listen port.                                                                       |
+| Variable                             | Default                       | Description                                                                                    |
+| ------------------------------------ | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `HERMES_HEALTH_BEARER_TOKEN`         | required                      | Bearer token for Apple Health import and query endpoints.                                      |
+| `HERMES_HEALTH_DASHBOARD_TOKEN`      | unset                         | Optional read-only token for dashboard queries. Must differ from `HERMES_HEALTH_BEARER_TOKEN`. |
+| `HERMES_HEALTH_DB_PATH`              | `apps/server/data/hem.sqlite` | SQLite database path.                                                                          |
+| `HERMES_HEALTH_MAX_BODY_BYTES`       | `5242880`                     | Maximum JSON import body size in bytes.                                                        |
+| `HERMES_HEALTH_PUBLIC_URL`           | `/`                           | HTTP, HTTPS, or absolute-path OpenAPI server URL.                                              |
+| `HERMES_HEALTH_RATE_LIMIT_MAX`       | `300`                         | Requests allowed per client IP and window.                                                     |
+| `HERMES_HEALTH_RATE_LIMIT_WINDOW_MS` | `60000`                       | In-memory rate-limit window in milliseconds.                                                   |
+| `HOST`                               | `127.0.0.1`                   | Listen address.                                                                                |
+| `PORT`                               | `3000`                        | Listen port.                                                                                   |
 
 ## Running
 
@@ -46,28 +45,28 @@ HERMES_HEALTH_BEARER_TOKEN=replace-with-a-long-random-secret
 pnpm start
 ```
 
-The database directory is created automatically. Numbered, transactional migrations run at startup. A database created by a newer unsupported application version is rejected rather than modified.
+The server creates the database directory if it does not exist. Startup runs numbered, transactional migrations. The server rejects a database from a newer schema version rather than modifying it.
 
 Operational endpoints do not require authentication:
 
-- `GET /health` — process liveness
-- `GET /ready` — process and SQLite readiness
-- `GET /openapi.json` — OpenAPI 3.1 document
+- `GET /health` returns process liveness.
+- `GET /ready` checks process and SQLite readiness.
+- `GET /openapi.json` serves the OpenAPI 3.1 document.
 
 ## Dashboard
 
-The dashboard is a read-only view of imported data. Set `HERMES_HEALTH_DASHBOARD_TOKEN` to a separate high-entropy secret in `.env`, then build and start:
+The dashboard is a read-only view of imported data. Set `HERMES_HEALTH_DASHBOARD_TOKEN` to a separate long random token in `.env`, then build and start the server:
 
 ```sh
 pnpm build
 pnpm start
 ```
 
-Open `http://127.0.0.1:3000/dashboard/` and enter the dashboard token. The token stays in tab memory and clears on reload or disconnect. It can read Apple Health query endpoints but cannot import data. The existing import token continues to work for the iOS app. Without a dashboard token configured, the existing API behavior is unchanged.
+Open `http://127.0.0.1:3000/dashboard/` and enter the dashboard token. The token stays in tab memory and clears on reload or disconnect. It can read Apple Health query endpoints, but it cannot import data. `HERMES_HEALTH_BEARER_TOKEN` continues to work for the iOS app. If you leave `HERMES_HEALTH_DASHBOARD_TOKEN` unset, API behavior does not change.
 
 When a reverse proxy strips a prefix such as `/hem`, open `/hem/dashboard/`. Dashboard assets and API requests resolve relative to that path, so the same image works directly and behind the proxy.
 
-The dashboard shows daily metric charts and values, workouts, individual sleep intervals, and import history. Filters are stored in the URL; health records and credentials are never persisted to browser storage. Select one export source at a time to avoid combining duplicate data across devices. Date ranges are limited to 366 days. Queries follow pagination and fail visibly rather than presenting incomplete totals.
+The dashboard shows daily metric charts and values, workouts, individual sleep intervals, and import history. It stores filters in the URL and never writes health records or tokens to browser storage. Select one export source at a time to avoid combining duplicate data across devices. Date ranges span at most 366 days. Queries follow pagination and show an error instead of incomplete totals.
 
 ## API
 
@@ -81,9 +80,9 @@ curl --fail-with-body \
   http://127.0.0.1:3000/apple-health/import
 ```
 
-The response identifies whether the range was created, duplicated, or replaced and includes normalized fact counts. Health record intervals allow `end` to equal `start`, preserving zero-duration HealthKit samples.
+The response states whether the server created, duplicated, or replaced the range, along with normalized record counts. Health record intervals allow `end` to equal `start` for zero-duration HealthKit samples.
 
-Query endpoints cover sources, imports, daily metrics, samples, category samples, workouts, and sleep. Collection responses include `hasMore` and an opaque `nextCursor`. Pass that value back as `cursor` while retaining the same filters:
+Query endpoints cover sources, imports, daily metrics, samples, category samples, workouts, and sleep. Collection responses include `hasMore` and an opaque `nextCursor`. Pass `nextCursor` back as `cursor` with the same filters:
 
 ```sh
 curl --get \
@@ -112,7 +111,7 @@ docker run -d --name hem-web \
 
 ### Apple container
 
-Requires an Apple silicon Mac. Start the container system service once, then build and run:
+Apple container requires an Apple silicon Mac. Start the container system service once, then build and run:
 
 ```sh
 container system start
@@ -130,13 +129,13 @@ SQLite runs in WAL mode, so copy the database with SQLite's online backup rather
 
 ## Security
 
-Hem Web stores sensitive health information. Keep the default loopback bind address and expose it only through a TLS-terminating reverse proxy or private network. Generate a high-entropy bearer token, keep it outside source control, and rotate it if it may have been disclosed.
+Keep the default `127.0.0.1` bind address and expose Hem Web only through a TLS-terminating reverse proxy or private network. Generate a long random bearer token, keep it out of Git, and rotate it if you suspect disclosure.
 
-Restrict the database directory and backup files to the service account (directory mode `0700`, file mode `0600`) and encrypt off-host backups. Health responses use `Cache-Control: no-store`.
+Restrict the database directory to mode `0700` and backup files to mode `0600` for the service account. Encrypt off-host backups. Health responses use `Cache-Control: no-store`.
 
-The process applies a per-IP in-memory rate limit. Multi-process deployments must enforce a shared limit at the reverse proxy or replace the in-memory store. Do not trust forwarded client-IP headers unless the proxy is trusted and configured accordingly.
+The process applies a per-IP in-memory rate limit. Multi-process deployments must enforce a shared limit at the reverse proxy or replace the in-memory store. Do not trust forwarded client-IP headers unless your reverse proxy strips and sets them.
 
-Application logs are structured JSON and omit request bodies and query parameters.
+Application logs write structured JSON and omit request bodies and query parameters.
 
 ## Development
 
