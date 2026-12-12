@@ -35,6 +35,7 @@ make format
 make lint
 make test
 make build
+make beta    # upload a build to TestFlight (see app/README.md)
 ```
 
 ## License
