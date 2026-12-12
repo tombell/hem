@@ -6,6 +6,14 @@ app/DerivedData/
 app/build/
 *.xcuserstate
 xcuserdata/
+app/.bundle/
+app/vendor/
+app/fastlane/README.md
+app/fastlane/report.xml
+app/fastlane/Preflight
+app/fastlane/test_output/
+app/*.ipa
+app/*.dSYM.zip
 
 # Web server and dashboard
 node_modules/
