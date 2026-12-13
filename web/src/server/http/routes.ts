@@ -2,11 +2,11 @@ import { ByteSize, Effect, Predicate, Result, Schema, SchemaIssue } from "effect
 import { HttpIncomingMessage, HttpRouter } from "effect/http";
 import type { HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import openApiDocument from "../../contract/openapi.json" with { type: "json" };
 import type { AppConfigShape } from "../app-config.ts";
 import { HealthPayloadSchema } from "../schema.ts";
 import { HealthStore, NotFoundError, QueryValidationError } from "../store.ts";
 import type { HealthStoreShape, PaginationInput, StoreQueryError } from "../store.ts";
+import { openApiDocument } from "./api.ts";
 import { elapsedMs, RequestLogger } from "./logger.ts";
 import type { RequestLoggerShape } from "./logger.ts";
 import {

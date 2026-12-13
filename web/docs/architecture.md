@@ -4,11 +4,10 @@
 
 The repository is a single pnpm package:
 
-| Path           | Contents                                      |
-| -------------- | --------------------------------------------- |
-| `src/server`   | HTTP API, MCP server, SQLite storage, tests.  |
-| `src/contract` | OpenAPI document.                             |
-| `scripts`      | Local development scripts (`seed-sample.ts`). |
+| Path         | Contents                                      |
+| ------------ | --------------------------------------------- |
+| `src/server` | HTTP API, MCP server, SQLite storage, tests.  |
+| `scripts`    | Local development scripts (`seed-sample.ts`). |
 
 The root holds the tooling and its config: TypeScript (`tsconfig.json`, `tsconfig.base.json`),
 Oxlint (`oxlint.config.ts`), Oxfmt (`oxfmt.config.ts`), and Vitest (`vitest.config.ts`). Run
@@ -37,6 +36,7 @@ The server is built with [Effect](https://effect.website). `src/server/server.ts
 | `sqlite.ts`               | SQLite client layer and schema migrations.                             |
 | `schema.ts`               | `effect/Schema` models for payloads, responses, and summaries.         |
 | `store.ts` (`store-*.ts`) | `HealthStore` service: imports, record queries, and analytics.         |
+| `http/api.ts`             | `HttpApi` definition the OpenAPI document is generated from.           |
 | `http/routes.ts`          | HTTP routes, bearer auth, and the JSON error envelope.                 |
 | `http/middleware.ts`      | Per-client rate limiting and security headers for every route.         |
 | `http/logger.ts`          | Metadata-only JSON request logging (no bodies, query values, or data). |
@@ -50,4 +50,4 @@ Run `pnpm dev` to start the server with reload on changes. To preview with ficti
 
 ## API contract
 
-`src/contract/openapi.json` is the source of truth for the HTTP API. The server serves it at `/openapi.json` and its contract tests check responses against it.
+`src/server/http/api.ts` defines the HTTP API as an Effect `HttpApi`, built from the schemas in `src/server/schema.ts`. The server generates its OpenAPI document from that definition with `OpenApi.fromApi` and serves it at `/openapi.json`. The router in `routes.ts` still handles requests itself, so `openapi-contract.test.ts` sends real requests and decodes each response with the schema the API declares for that endpoint and status.
