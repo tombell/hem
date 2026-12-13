@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
@@ -12,6 +15,8 @@ type DeepMutable<T> =
       ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
       : T;
 type HealthPayload = DeepMutable<typeof HealthPayloadSchema.Type>;
+
+const IOS_FIXTURES = join(import.meta.dirname, "../../../app/HemTests/Fixtures/HemWeb");
 
 let server: TestServer;
 let logs: TestServer["logs"];
@@ -548,6 +553,25 @@ describe("POST /apple-health/import", () => {
     expect(countRows("workouts")).toBe(1);
     expect(countRows("sleep")).toBe(1);
     expect(logs[0]).toMatchObject({ counts: { categorySamples: 2 } });
+  });
+
+  test("returns the import responses the iOS app's fixtures expect", async () => {
+    const payload = validPayload();
+    const changedPayload = structuredClone(payload);
+    changedPayload.samples[0].value = 57;
+
+    const responses = [
+      ["import-created.json", 201, await postPayload(payload)],
+      ["import-duplicate.json", 200, await postPayload(payload)],
+      ["import-replaced.json", 200, await postPayload(changedPayload)],
+    ] as const;
+
+    for (const [fixture, statusCode, response] of responses) {
+      const expected: unknown = JSON.parse(readFileSync(join(IOS_FIXTURES, fixture), "utf8"));
+      expect(response.statusCode).toBe(statusCode);
+      // Fixtures use a placeholder import ID.
+      expect({ ...response.json<object>(), importId: 42 }).toEqual(expected);
+    }
   });
 
   test("imports payloads missing categorySamples as an empty array", async () => {
