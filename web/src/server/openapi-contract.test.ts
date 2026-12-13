@@ -1,27 +1,27 @@
-import addFormats from "ajv-formats";
-import Ajv2020 from "ajv/dist/2020.js";
-import { Effect } from "effect";
+import { Effect, Exit, Schema } from "effect";
+import type { SchemaAST } from "effect";
+import { HttpApi, HttpApiSchema } from "effect/http-api";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import openApiDocument from "../contract/openapi.json" with { type: "json" };
-import { createTestServer } from "./test-server";
-import type { TestResponse, TestServer } from "./test-server";
+import { HemApi, openApiDocument } from "./http/api.ts";
+import { samplePayloads } from "./sample-data.ts";
+import { createTestServer } from "./test-server.ts";
+import type { TestResponse, TestServer } from "./test-server.ts";
 
-const MINIMAL_PAYLOAD = {
-  generatedAt: "2026-06-24T10:15:00+01:00",
-  range: {
-    calendar: "gregorian",
-    end: "2026-06-22T00:00:00+01:00",
-    kind: "custom",
-    start: "2026-06-15T00:00:00+01:00",
-    timeZone: "Europe/London",
+type Responses = ReadonlyMap<number, ReadonlyArray<Schema.Top>>;
+
+const declaredResponses = new Map<string, Responses>();
+HttpApi.reflect(HemApi, {
+  onEndpoint({ endpoint, errors, successes }) {
+    declaredResponses.set(
+      `${endpoint.method} ${endpoint.path}`,
+      new Map([...successes, ...errors]),
+    );
   },
-  schemaVersion: 1,
-  source: { deviceName: "Contract Test iPhone" },
-};
+  onGroup() {},
+});
 
-const ajv = new Ajv2020({ allErrors: true, strict: false });
-addFormats(ajv);
+const payloads = samplePayloads({ days: 14, now: new Date("2026-06-24T12:00:00Z") });
 
 let server: TestServer;
 
@@ -33,90 +33,100 @@ afterEach(async () => {
   await server.close();
 });
 
-describe("OpenAPI runtime contract", () => {
-  test("resolves every local reference and has unique operation IDs", () => {
-    const references = collectValues(openApiDocument, "$ref").filter(
-      (value): value is string => typeof value === "string",
-    );
-    for (const reference of references.filter((value) => value.startsWith("#/"))) {
-      expect(resolveReference({ $ref: reference }), reference).toBeDefined();
+describe("OpenAPI contract", () => {
+  test("generated document resolves every local reference", () => {
+    for (const reference of collectReferences(openApiDocument)) {
+      const target = reference
+        .slice(2)
+        .split("/")
+        .reduce<unknown>(
+          (node, key) =>
+            typeof node === "object" && node !== null
+              ? new Map(Object.entries(node)).get(key)
+              : undefined,
+          openApiDocument,
+        );
+      expect(target, reference).toBeDefined();
+    }
+  });
+
+  test("runtime responses match the declared schemas", async () => {
+    const imported = [];
+    for (const payload of payloads) {
+      imported.push(await request("POST", "/apple-health/import", payload));
+    }
+    expect(imported[0].statusCode).toBe(201);
+    expectDeclared("POST", "/apple-health/import", imported[0]);
+    const duplicate = await request("POST", "/apple-health/import", payloads[0]);
+    expect(duplicate.statusCode).toBe(200);
+    expectDeclared("POST", "/apple-health/import", duplicate);
+    const importId = imported[0].json<{ importId: number }>().importId;
+
+    const lists: Array<[path: string, key: string]> = [
+      ["/apple-health/sources", "sources"],
+      ["/apple-health/imports", "imports"],
+      ["/apple-health/daily-metrics", "dailyMetrics"],
+      ["/apple-health/samples", "samples"],
+      ["/apple-health/category-samples", "categorySamples"],
+      ["/apple-health/workouts", "workouts"],
+      ["/apple-health/sleep", "sleep"],
+    ];
+    for (const [path, key] of lists) {
+      const response = await request("GET", path);
+      expect(response.statusCode, path).toBe(200);
+      expect(response.json<Record<string, Array<unknown>>>()[key], path).not.toHaveLength(0);
+      expectDeclared("GET", path, response);
     }
 
-    const operationIds = valuesOf(openApiDocument.paths).flatMap((pathItem) =>
-      valuesOf(pathItem).flatMap((operation) => at(operation, "operationId") ?? []),
-    );
-    expect(operationIds).toHaveLength(13);
-    expect(new Set(operationIds).size).toBe(operationIds.length);
-  });
-
-  test("accepts the documented import request schema", () => {
-    expectSchema({ $ref: "#/components/schemas/AppleHealthImportPayload" }, MINIMAL_PAYLOAD);
-  });
-
-  test("matches representative runtime responses", async () => {
-    const imported = await request("POST", "/apple-health/import", MINIMAL_PAYLOAD);
-    expect(imported.statusCode).toBe(201);
-    expectResponse("/apple-health/import", "post", imported);
-    const importId = imported.json<{ importId: number }>().importId;
-
-    const cases: Array<[path: string, method: "get", url: string]> = [
-      ["/health", "get", "/health"],
-      ["/ready", "get", "/ready"],
-      ["/openapi.json", "get", "/openapi.json"],
-      ["/apple-health/import/test", "get", "/apple-health/import/test"],
-      ["/apple-health/sources", "get", "/apple-health/sources"],
-      ["/apple-health/imports", "get", "/apple-health/imports"],
-      ["/apple-health/imports/{id}/payload", "get", `/apple-health/imports/${importId}/payload`],
-      ["/apple-health/daily-metrics", "get", "/apple-health/daily-metrics"],
-      ["/apple-health/samples", "get", "/apple-health/samples"],
-      ["/apple-health/category-samples", "get", "/apple-health/category-samples"],
-      ["/apple-health/workouts", "get", "/apple-health/workouts"],
-      ["/apple-health/sleep", "get", "/apple-health/sleep"],
+    const cases: Array<[path: string, url: string, status: number]> = [
+      ["/health", "/health", 200],
+      ["/ready", "/ready", 200],
+      ["/openapi.json", "/openapi.json", 200],
+      ["/apple-health/import/test", "/apple-health/import/test", 200],
+      ["/apple-health/imports/:id/payload", `/apple-health/imports/${importId}/payload`, 200],
+      ["/apple-health/imports/:id/payload", "/apple-health/imports/999/payload", 404],
+      ["/apple-health/samples", "/apple-health/samples?limit=0", 400],
     ];
-
-    const responses = await Promise.all(cases.map(([, , url]) => request("GET", url)));
-    for (const [[path, method, url], response] of cases.map(
-      (item, index) => [item, responses[index]] as const,
-    )) {
-      expect(response.statusCode, url).toBe(200);
-      expectResponse(path, method, response);
+    for (const [path, url, status] of cases) {
+      const response = await request("GET", url);
+      expect(response.statusCode, url).toBe(status);
+      expectDeclared("GET", path, response);
     }
 
     const unauthorized = await server.inject({ method: "GET", url: "/apple-health/samples" });
-    expectResponse("/apple-health/samples", "get", unauthorized);
+    expect(unauthorized.statusCode).toBe(401);
+    expectDeclared("GET", "/apple-health/samples", unauthorized);
 
-    const invalidQuery = await request("GET", "/apple-health/samples?limit=0");
-    expectResponse("/apple-health/samples", "get", invalidQuery);
+    const invalidPayload = await request("POST", "/apple-health/import", { schemaVersion: 2 });
+    expect(invalidPayload.statusCode).toBe(400);
+    expectDeclared("POST", "/apple-health/import", invalidPayload);
+  });
 
-    const missingImport = await request("GET", "/apple-health/imports/999/payload");
-    expectResponse("/apple-health/imports/{id}/payload", "get", missingImport);
-
+  test("not-ready response matches the declared schema", async () => {
     await server.close();
     server = await createTestServer(
       {},
       { mapStore: (store) => ({ ...store, checkReady: () => Effect.die(new Error("closed")) }) },
     );
-    const notReady = await request("GET", "/ready");
-    expectResponse("/ready", "get", notReady);
+
+    const response = await request("GET", "/ready");
+    expect(response.statusCode).toBe(503);
+    expectDeclared("GET", "/ready", response);
   });
 
-  test("matches the documented rate-limit response", async () => {
+  test("rate-limit response matches the declared schema and headers", async () => {
     await server.close();
     server = await createTestServer({ rateLimitMax: 1 });
 
-    expect((await request("GET", "/health")).statusCode).toBe(200);
+    await request("GET", "/health");
     const limited = await request("GET", "/health");
 
     expect(limited.statusCode).toBe(429);
-    expectResponse("/health", "get", limited);
+    expectDeclared("GET", "/health", limited);
   });
 });
 
-async function request(
-  method: "GET" | "POST",
-  url: string,
-  payload?: unknown,
-): Promise<TestResponse> {
+function request(method: "GET" | "POST", url: string, payload?: unknown): Promise<TestResponse> {
   const authorization = "Bearer test-secret";
   return server.inject({
     headers:
@@ -129,63 +139,40 @@ async function request(
   });
 }
 
-function expectResponse(path: string, method: "get" | "post", response: TestResponse): void {
-  const responseDefinition = resolveReference(
-    at(openApiDocument.paths, path, method, "responses", String(response.statusCode)),
-  );
-  expect(
-    responseDefinition,
-    `${method.toUpperCase()} ${path} ${response.statusCode}`,
-  ).toBeDefined();
-  expectSchema(at(responseDefinition, "content", "application/json", "schema"), response.json());
-}
+/** Decodes the body (and any declared headers) with a schema the API declares for this status. */
+function expectDeclared(method: string, path: string, response: TestResponse): void {
+  const label = `${method} ${path} ${response.statusCode}`;
+  const schemas = declaredResponses.get(`${method} ${path}`)?.get(response.statusCode);
+  expect(schemas, `${label} is not declared`).toBeDefined();
 
-function expectSchema(schema: unknown, value: unknown): void {
-  if (typeof schema !== "object" || schema === null) {
-    throw new Error("Missing schema");
-  }
-  const validate = ajv.compile({ components: openApiDocument.components, ...schema });
-  expect(validate(value), JSON.stringify(validate.errors)).toBe(true);
-}
-
-// The OpenAPI document is walked as untyped JSON.
-// eslint-disable-next-line quality/no-unknown-returns
-function resolveReference(value: unknown): unknown {
-  const reference = at(value, "$ref");
-  if (typeof reference !== "string") {
-    return value;
-  }
-  return at(openApiDocument, ...reference.slice(2).split("/"));
-}
-
-// The OpenAPI document is walked as untyped JSON.
-// eslint-disable-next-line quality/no-unknown-returns
-function at(value: unknown, ...path: Array<string>): unknown {
-  let current = value;
-  for (const segment of path) {
-    if (typeof current !== "object" || current === null || !Object.hasOwn(current, segment)) {
-      return undefined;
+  const failures = (schemas ?? []).map((schema) => {
+    const body = HttpApiSchema.isWithHeaders(schema) ? schema.schema : schema;
+    const decoded = decode(body, response.json(), { onExcessProperty: "error" });
+    if (Exit.isFailure(decoded)) {
+      return String(decoded.cause);
     }
-    current = new Map(Object.entries(current)).get(segment);
-  }
-  return current;
+    if (HttpApiSchema.isWithHeaders(schema)) {
+      const headers = decode(schema.headers, response.headers);
+      return Exit.isFailure(headers) ? String(headers.cause) : undefined;
+    }
+    return undefined;
+  });
+  expect(
+    failures.some((failure) => failure === undefined),
+    `${label}\n${failures.join("\n")}`,
+  ).toBe(true);
 }
 
-function valuesOf(value: unknown): Array<unknown> {
-  return typeof value === "object" && value !== null ? Object.values(value) : [];
+// Response schemas need no decoding services, but reflection widens them to `Schema.Top`.
+function decode(schema: Schema.Top, input: unknown, options?: SchemaAST.ParseOptions) {
+  return Schema.decodeUnknownExit(Schema.make<Schema.Codec<unknown>>(schema.ast))(input, options);
 }
 
-function collectValues(value: unknown, key: string): Array<unknown> {
+function collectReferences(value: unknown): Array<string> {
   if (typeof value !== "object" || value === null) {
     return [];
   }
-
-  const values: Array<unknown> = [];
-  for (const [entryKey, entryValue] of Object.entries(value)) {
-    if (entryKey === key) {
-      values.push(entryValue);
-    }
-    values.push(...collectValues(entryValue, key));
-  }
-  return values;
+  return Object.entries(value).flatMap(([key, entry]) =>
+    key === "$ref" && typeof entry === "string" ? [entry] : collectReferences(entry),
+  );
 }

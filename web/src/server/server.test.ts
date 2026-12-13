@@ -90,73 +90,42 @@ describe("GET /openapi.json", () => {
     expect(response.headers["cache-control"]).toBeUndefined();
 
     const document = response.json<{
-      components: {
-        parameters: Record<string, any>;
-        responses: Record<string, any>;
-        schemas: Record<string, any>;
-        securitySchemes: Record<string, unknown>;
-      };
+      components: { schemas: Record<string, any>; securitySchemes: Record<string, unknown> };
       openapi: string;
       paths: Record<string, any>;
       servers: Array<{ url: string }>;
     }>();
     expect(document.openapi).toBe("3.1.0");
     expect(document.servers).toEqual([{ url: "https://hem.example.test" }]);
-    expect(document.paths["/apple-health/import"].post.security).toEqual([{ bearerAuth: [] }]);
-    expect(document.paths["/health"].get.security).toBeUndefined();
-    expect(document.paths["/ready"].get.responses[503]).toBeDefined();
-    expect(document.paths["/apple-health/import/test"].get.security).toEqual([{ bearerAuth: [] }]);
-    expect(document.paths["/apple-health/category-samples"].get.security).toEqual([
-      { bearerAuth: [] },
-    ]);
-    expect(document.paths["/apple-health/daily-metrics"].get.security).toEqual([
-      { bearerAuth: [] },
-    ]);
-    expect(document.paths["/apple-health/imports/{id}/payload"].get.security).toEqual([
-      { bearerAuth: [] },
-    ]);
-    expect(
-      document.paths["/apple-health/import"].post.requestBody.content["application/json"].schema,
-    ).toEqual({
+    expect(document.components.securitySchemes.bearerAuth).toMatchObject({ type: "http" });
+    expect(document.paths["/health"].get.security).toEqual([]);
+    for (const [path, item] of Object.entries(document.paths)) {
+      for (const operation of Object.values<any>(item)) {
+        expect(operation.responses, path).toHaveProperty("429");
+        if (path.startsWith("/apple-health/")) {
+          expect(operation.security, path).toEqual([{ bearerAuth: [] }]);
+        }
+      }
+    }
+    const importOperation = document.paths["/apple-health/import"].post;
+    expect(importOperation.requestBody.content["application/json"].schema).toEqual({
       $ref: "#/components/schemas/AppleHealthImportPayload",
     });
-    expect(document.components.securitySchemes.bearerAuth).toMatchObject({
-      scheme: "bearer",
-      type: "http",
-    });
-    expect(document.components.schemas.AppleHealthImportPayload.properties.categorySamples).toEqual(
-      {
-        default: [],
-        items: { $ref: "#/components/schemas/CategorySampleRecord" },
-        type: "array",
-      },
+    expect(Object.keys(importOperation.responses)).toEqual(
+      expect.arrayContaining(["200", "201", "400", "401", "413", "500"]),
     );
-    expect(document.components.schemas.SampleRecord.properties.id).toEqual({
-      minLength: 1,
-      type: "string",
-    });
-    expect(document.components.schemas.SampleQueryRow.required).toContain("externalId");
-    expect(document.components.schemas.SamplesResponse.required).toEqual([
-      "samples",
-      "hasMore",
-      "nextCursor",
+    expect(document.components.schemas.AppleHealthImportPayload.required).toEqual([
+      "generatedAt",
+      "range",
+      "schemaVersion",
+      "source",
     ]);
-    expect(document.components.schemas.ImportResponse.properties.status.enum).toEqual([
-      "created",
-      "duplicate",
-      "replaced",
-    ]);
-    expect(
-      document.paths["/apple-health/import"].post.responses[201].content["application/json"].schema,
-    ).toEqual({ $ref: "#/components/schemas/ImportResponse" });
-    expect(document.components.responses.TooManyRequests.headers).toHaveProperty("Retry-After");
-    expect(document.paths["/apple-health/import"].post.responses[429]).toEqual({
-      $ref: "#/components/responses/TooManyRequests",
-    });
-    expect(document.components.parameters.Cursor.name).toBe("cursor");
-    expect(document.paths["/apple-health/samples"].get.parameters).toContainEqual({
-      $ref: "#/components/parameters/Cursor",
-    });
+    expect(document.paths["/health"].get.responses[429].headers).toHaveProperty("retry-after");
+    const parameters: Array<{ name: string }> =
+      document.paths["/apple-health/samples"].get.parameters;
+    expect(parameters.map((parameter) => parameter.name)).toEqual(
+      expect.arrayContaining(["cursor", "limit", "sourceKey", "type", "start", "end"]),
+    );
   });
 
   test("rejects non-GET OpenAPI document requests", async () => {

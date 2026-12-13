@@ -17,7 +17,6 @@ WORKDIR /app
 COPY --from=deps /app/node_modules/ ./node_modules/
 COPY package.json ./
 COPY src/server/ ./src/server/
-COPY src/contract/ ./src/contract/
 RUN install -d -o node -g node -m 0700 /data
 USER node
 EXPOSE 3000

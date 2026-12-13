@@ -25,8 +25,6 @@
     "@effect/vitest": "^4.2.1",
     "@oxlint/plugins": "1.97.0",
     "@types/node": "^24.19.2",
-    "ajv": "^8.20.0",
-    "ajv-formats": "^3.0.1",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
     "tsrs": "7.1.0-rc.1",
