@@ -23,6 +23,7 @@
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",
     "@effect/vitest": "^4.2.1",
+    "@oxlint/plugins": "1.97.0",
     "@types/node": "^24.19.2",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",

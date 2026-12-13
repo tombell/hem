@@ -17,9 +17,12 @@ import type {
   WorkoutRow,
   WorkoutSummary,
 } from "./schema.ts";
+// HealthStoreLayer below is the owning Layer; these build its implementation.
+/* oxlint-disable anti-slop-effect/no-service-constructor-imports */
 import { makeAnalytics } from "./store-analytics.ts";
 import { makeImportPayload } from "./store-import.ts";
 import { makeRecordQueries } from "./store-records.ts";
+/* oxlint-enable anti-slop-effect/no-service-constructor-imports */
 import type {
   CategorySamplesQueryInput,
   DailyMetricsQueryInput,
