@@ -10,11 +10,11 @@ export const TrimmedNonEmptyString = Schema.Trim.check(
   Schema.makeFilter((value) => value.length > 0 || "must be a non-empty string"),
 );
 
-export const IsoDateSchema = Schema.String.check(
+export const IsoDateSchema = Schema.String.annotate({ format: "date" }).check(
   Schema.makeFilter((value) => parseIsoDate(value) !== undefined || "must be YYYY-MM-DD"),
 );
 
-export const Rfc3339TimestampSchema = Schema.String.check(
+export const Rfc3339TimestampSchema = Schema.String.annotate({ format: "date-time" }).check(
   Schema.makeFilter(
     (value) => parseRfc3339(value) !== undefined || "must be an RFC 3339 timestamp",
   ),
@@ -145,18 +145,20 @@ export type SleepRecord = Schema.Schema.Type<typeof SleepRecordSchema>;
 
 export const HealthPayloadSchema = Schema.Struct({
   categorySamples: Schema.Array(CategorySampleRecordSchema).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
   dailyMetrics: Schema.Array(DailyMetricRecordSchema).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
   generatedAt: Rfc3339TimestampSchema,
   range: RangeInfoSchema,
-  samples: Schema.Array(SampleRecordSchema).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  samples: Schema.Array(SampleRecordSchema).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   schemaVersion: Schema.Literal(1),
-  sleep: Schema.Array(SleepRecordSchema).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  sleep: Schema.Array(SleepRecordSchema).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   source: SourceInfoSchema,
-  workouts: Schema.Array(WorkoutRecordSchema).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  workouts: Schema.Array(WorkoutRecordSchema).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
 }).check(
   Schema.makeFilter((payload) => {
     const rangeStart = parseRfc3339(payload.range.start);
