@@ -6,7 +6,7 @@ The repository is a single pnpm package:
 
 | Path           | Contents                                      |
 | -------------- | --------------------------------------------- |
-| `src/server`   | HTTP API, SQLite storage, and server tests.   |
+| `src/server`   | HTTP API, MCP server, SQLite storage, tests.  |
 | `src/contract` | OpenAPI document.                             |
 | `scripts`      | Local development scripts (`seed-sample.ts`). |
 
@@ -40,6 +40,9 @@ The server is built with [Effect](https://effect.website). `src/server/server.ts
 | `http/routes.ts`          | HTTP routes, bearer auth, and the JSON error envelope.                 |
 | `http/middleware.ts`      | Per-client rate limiting and security headers for every route.         |
 | `http/logger.ts`          | Metadata-only JSON request logging (no bodies, query values, or data). |
+| `mcp/toolkit.ts`          | Read-only MCP tools backed by `HealthStore`.                           |
+| `mcp/server.ts`           | MCP instructions, resource, prompts, logging, and the `/mcp` endpoint. |
+| `mcp-stdio.ts`            | Entry point for the stdio MCP server (`pnpm mcp:stdio`).               |
 
 ## Local development
 

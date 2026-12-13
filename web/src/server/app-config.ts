@@ -23,7 +23,7 @@ export interface AppConfigShape {
 
 export class AppConfig extends Context.Service<AppConfig, AppConfigShape>()("hem/AppConfig") {}
 
-const DEFAULT_DB_PATH = resolve(import.meta.dirname, "../../data/hem.sqlite");
+export const DEFAULT_DB_PATH = resolve(import.meta.dirname, "../../data/hem.sqlite");
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_MAX_BODY_BYTES = 5_242_880;
 const DEFAULT_PORT = 3000;

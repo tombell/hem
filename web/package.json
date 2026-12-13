@@ -8,6 +8,7 @@
     "start": "node src/server/server.ts",
     "start:sample": "HERMES_HEALTH_DB_PATH=data/sample.sqlite node src/server/server.ts",
     "seed:sample": "node scripts/seed-sample.ts",
+    "mcp:stdio": "node src/server/mcp-stdio.ts",
     "check": "pnpm format --check && pnpm lint && pnpm typecheck && pnpm test",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
