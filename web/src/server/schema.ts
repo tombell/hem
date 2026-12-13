@@ -210,7 +210,8 @@ export function isQuantityValue(value: unknown): value is QuantityValue {
   );
 }
 
-// --- Common HTTP & Query Schemas ---
+// --- Response Schemas ---
+// Output-only schemas use Schema.Finite so the JSON Schemas sent to MCP clients stay small.
 
 export const OkResponseSchema = Schema.Struct({
   ok: Schema.Literal(true),
@@ -225,11 +226,11 @@ export const ErrorEnvelopeSchema = Schema.Struct({
 });
 
 export const ImportCountsSchema = Schema.Struct({
-  categorySamples: Schema.Int,
-  dailyMetrics: Schema.Int,
-  samples: Schema.Int,
-  sleep: Schema.Int,
-  workouts: Schema.Int,
+  categorySamples: Schema.Finite,
+  dailyMetrics: Schema.Finite,
+  samples: Schema.Finite,
+  sleep: Schema.Finite,
+  workouts: Schema.Finite,
 });
 
 export type ImportCounts = Schema.Schema.Type<typeof ImportCountsSchema>;
@@ -239,7 +240,7 @@ export type ImportStatus = Schema.Schema.Type<typeof ImportStatusSchema>;
 
 export const ImportResponseSchema = Schema.Struct({
   counts: ImportCountsSchema,
-  importId: Schema.Int,
+  importId: Schema.Finite,
   ok: Schema.Literal(true),
   status: ImportStatusSchema,
 });
@@ -255,7 +256,7 @@ export type StoredSource = Schema.Schema.Type<typeof StoredSourceSchema>;
 
 export const SourceSummarySchema = Schema.Struct({
   firstImportedAt: Schema.String,
-  importCount: Schema.Int,
+  importCount: Schema.Finite,
   lastImportedAt: Schema.String,
   source: StoredSourceSchema,
   sourceKey: Schema.String,
@@ -266,10 +267,10 @@ export type SourceSummary = Schema.Schema.Type<typeof SourceSummarySchema>;
 export const ImportMetadataSchema = Schema.Struct({
   createdAt: Schema.String,
   generatedAt: Schema.String,
-  id: Schema.Int,
+  id: Schema.Finite,
   payloadHash: Schema.String,
   range: RangeInfoSchema,
-  schemaVersion: Schema.Int,
+  schemaVersion: Schema.Finite,
   source: StoredSourceSchema,
   sourceKey: Schema.String,
   updatedAt: Schema.String,
@@ -279,13 +280,13 @@ export type ImportMetadata = Schema.Schema.Type<typeof ImportMetadataSchema>;
 
 export const DailyMetricRowSchema = Schema.Struct({
   date: Schema.String,
-  id: Schema.Int,
-  importId: Schema.Int,
+  id: Schema.Finite,
+  importId: Schema.Finite,
   metric: Schema.String,
   sourceKey: Schema.String,
   unit: Schema.String,
   updatedAt: Schema.String,
-  value: Schema.Number,
+  value: Schema.Finite,
 });
 
 export type DailyMetricRow = Schema.Schema.Type<typeof DailyMetricRowSchema>;
@@ -293,14 +294,14 @@ export type DailyMetricRow = Schema.Schema.Type<typeof DailyMetricRowSchema>;
 export const SampleRowSchema = Schema.Struct({
   end: Schema.String,
   externalId: Schema.NullOr(Schema.String),
-  id: Schema.Int,
-  importId: Schema.Int,
+  id: Schema.Finite,
+  importId: Schema.Finite,
   sourceKey: Schema.String,
   start: Schema.String,
   type: Schema.String,
   unit: Schema.String,
   updatedAt: Schema.String,
-  value: Schema.Number,
+  value: Schema.Finite,
 });
 
 export type SampleRow = Schema.Schema.Type<typeof SampleRowSchema>;
@@ -308,8 +309,8 @@ export type SampleRow = Schema.Schema.Type<typeof SampleRowSchema>;
 export const CategorySampleRowSchema = Schema.Struct({
   end: Schema.String,
   externalId: Schema.NullOr(Schema.String),
-  id: Schema.Int,
-  importId: Schema.Int,
+  id: Schema.Finite,
+  importId: Schema.Finite,
   sourceKey: Schema.String,
   start: Schema.String,
   type: Schema.String,
@@ -326,8 +327,8 @@ export const WorkoutRowSchema = Schema.Struct({
   duration: NullableQuantityValueSchema,
   end: Schema.String,
   externalId: Schema.NullOr(Schema.String),
-  id: Schema.Int,
-  importId: Schema.Int,
+  id: Schema.Finite,
+  importId: Schema.Finite,
   sourceKey: Schema.String,
   start: Schema.String,
   updatedAt: Schema.String,
@@ -339,8 +340,8 @@ export type WorkoutRow = Schema.Schema.Type<typeof WorkoutRowSchema>;
 export const SleepRowSchema = Schema.Struct({
   end: Schema.String,
   externalId: Schema.NullOr(Schema.String),
-  id: Schema.Int,
-  importId: Schema.Int,
+  id: Schema.Finite,
+  importId: Schema.Finite,
   sourceKey: Schema.String,
   start: Schema.String,
   updatedAt: Schema.String,
@@ -413,7 +414,7 @@ export const SourceCatalogSchema = Schema.Struct({
     }),
   ),
   firstImportedAt: Schema.String,
-  importCount: Schema.Int,
+  importCount: Schema.Finite,
   lastImportedAt: Schema.String,
   latestTimeZone: Schema.String,
   sampleTypes: Schema.Array(MetricUnitPairSchema),
@@ -431,17 +432,17 @@ export const DataCatalogSchema = Schema.Struct({
 export type DataCatalog = Schema.Schema.Type<typeof DataCatalogSchema>;
 
 export const DailyMetricSummaryItemSchema = Schema.Struct({
-  avg: Schema.Number,
-  daysInRange: Schema.Int,
-  daysRecorded: Schema.Int,
+  avg: Schema.Finite,
+  daysInRange: Schema.Finite,
+  daysRecorded: Schema.Finite,
   latestDate: Schema.String,
-  latestValue: Schema.Number,
-  max: Schema.Number,
+  latestValue: Schema.Finite,
+  max: Schema.Finite,
   metric: Schema.String,
-  min: Schema.Number,
-  missingDays: Schema.Int,
+  min: Schema.Finite,
+  missingDays: Schema.Finite,
   sourceKey: Schema.String,
-  sum: Schema.Number,
+  sum: Schema.Finite,
   unit: Schema.String,
 });
 
@@ -455,16 +456,16 @@ export const DailyMetricsSummarySchema = Schema.Struct({
 export type DailyMetricsSummary = Schema.Schema.Type<typeof DailyMetricsSummarySchema>;
 
 export const QuantityTotalSchema = Schema.Struct({
-  avg: Schema.Number,
-  count: Schema.Int,
-  total: Schema.Number,
+  avg: Schema.Finite,
+  count: Schema.Finite,
+  total: Schema.Finite,
   unit: Schema.String,
 });
 
 export const WorkoutSummaryItemSchema = Schema.Struct({
   activeEnergy: Schema.Array(QuantityTotalSchema),
   activityType: Schema.String,
-  count: Schema.Int,
+  count: Schema.Finite,
   distance: Schema.Array(QuantityTotalSchema),
   duration: Schema.Array(QuantityTotalSchema),
   latestStart: Schema.String,
@@ -479,14 +480,14 @@ export const WorkoutSummarySchema = Schema.Struct({
 export type WorkoutSummary = Schema.Schema.Type<typeof WorkoutSummarySchema>;
 
 export const SleepStageSummarySchema = Schema.Struct({
-  intervalCount: Schema.Int,
+  intervalCount: Schema.Finite,
   stage: Schema.String,
-  totalMinutes: Schema.Number,
+  totalMinutes: Schema.Finite,
 });
 
 export const SleepNightSummarySchema = Schema.Struct({
   hasOverlaps: Schema.Boolean,
-  intervalCount: Schema.Int,
+  intervalCount: Schema.Finite,
   nightDate: Schema.String,
   sourceKey: Schema.String,
   stages: Schema.Array(SleepStageSummarySchema),
@@ -505,21 +506,21 @@ export const SleepSummarySchema = Schema.Struct({
 export type SleepSummary = Schema.Schema.Type<typeof SleepSummarySchema>;
 
 export const SampleDailyBucketSchema = Schema.Struct({
-  avg: Schema.Number,
-  count: Schema.Int,
+  avg: Schema.Finite,
+  count: Schema.Finite,
   date: Schema.String,
-  max: Schema.Number,
-  min: Schema.Number,
+  max: Schema.Finite,
+  min: Schema.Finite,
 });
 
 export const SampleSummaryItemSchema = Schema.Struct({
-  avg: Schema.Number,
-  count: Schema.Int,
+  avg: Schema.Finite,
+  count: Schema.Finite,
   daily: Schema.optionalKey(Schema.Array(SampleDailyBucketSchema)),
   latestStart: Schema.String,
-  latestValue: Schema.Number,
-  max: Schema.Number,
-  min: Schema.Number,
+  latestValue: Schema.Finite,
+  max: Schema.Finite,
+  min: Schema.Finite,
   sourceKey: Schema.String,
   type: Schema.String,
   unit: Schema.String,

@@ -4,7 +4,7 @@
 
 # Hem Web
 
-Hem Web is the HTTP API and SQLite data store for health data exported by the [Hem](../app/README.md) iOS app.
+Hem Web is the HTTP API, MCP server, and SQLite data store for health data exported by the [Hem](../app/README.md) iOS app.
 
 See [docs/](./docs/) for workspace layout, tooling, and database details.
 
@@ -36,6 +36,7 @@ Git ignores `.env`. Process environment variables override `.env`.
 | `HERMES_HEALTH_BEARER_TOKEN`         | required          | Bearer token for Apple Health import and query endpoints. |
 | `HERMES_HEALTH_DB_PATH`              | `data/hem.sqlite` | SQLite database path.                                     |
 | `HERMES_HEALTH_MAX_BODY_BYTES`       | `5242880`         | Maximum JSON import body size in bytes.                   |
+| `HERMES_HEALTH_MCP_TOKEN`            | unset             | Bearer token for `/mcp`. Leave unset to disable it.       |
 | `HERMES_HEALTH_PUBLIC_URL`           | `/`               | HTTP, HTTPS, or absolute-path OpenAPI server URL.         |
 | `HERMES_HEALTH_RATE_LIMIT_MAX`       | `300`             | Requests allowed per client IP and window.                |
 | `HERMES_HEALTH_RATE_LIMIT_WINDOW_MS` | `60000`           | In-memory rate-limit window in milliseconds.              |
@@ -82,6 +83,10 @@ curl --get \
 
 See `/openapi.json` for complete payloads, filters, responses, and status codes.
 
+## MCP
+
+Agents can query the data through a read-only MCP server, either locally over stdio (`pnpm mcp:stdio`) or at `/mcp` on the running server when `HERMES_HEALTH_MCP_TOKEN` is set. See [docs/mcp.md](./docs/mcp.md) for tools and client setup.
+
 ## Deployment
 
 The `Dockerfile` builds a self-contained image that listens on `0.0.0.0:3000` and stores the database at `/data/hem.sqlite`. Run it with Docker or Apple's [`container`](https://github.com/apple/container) tool.
@@ -117,7 +122,7 @@ SQLite runs in WAL mode, so copy the database with SQLite's online backup rather
 
 ## Security
 
-Keep the default `127.0.0.1` bind address and expose Hem Web only through a TLS-terminating reverse proxy or private network. Generate a long random bearer token, keep it out of Git, and rotate it if you suspect disclosure.
+Keep the default `127.0.0.1` bind address and expose Hem Web only through a TLS-terminating reverse proxy or private network. Generate a long random bearer token, keep it out of Git, and rotate it if you suspect disclosure. Give agents the separate MCP token, which can only read.
 
 Restrict the database directory to mode `0700` and backup files to mode `0600` for the service account. Encrypt off-host backups. Health responses use `Cache-Control: no-store`.
 

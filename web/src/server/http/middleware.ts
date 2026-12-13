@@ -2,7 +2,8 @@ import { Effect, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import type { AppConfigShape } from "../app-config.ts";
-import { errorResponse, requestPath } from "./responses.ts";
+import { MCP_PATH } from "../mcp/server.ts";
+import { errorResponse, hasBearerToken, requestPath, unauthorizedResponse } from "./responses.ts";
 
 interface RateLimitWindow {
   count: number;
@@ -44,11 +45,17 @@ export function makeRateLimiter(max: number, windowMs: number) {
 }
 
 function needsNoStore(path: string): boolean {
-  return path.startsWith("/apple-health/") || path === "/health" || path === "/ready";
+  return (
+    path.startsWith("/apple-health/") ||
+    path === "/health" ||
+    path === "/ready" ||
+    path === MCP_PATH
+  );
 }
 
 /**
- * Applies to every route: per-client rate limiting and security headers.
+ * Applies to every route: per-client rate limiting, security headers, and MCP authentication.
+ * `/mcp` accepts only the MCP token, never the import bearer token.
  */
 export function httpMiddlewareLayer(config: AppConfigShape) {
   return HttpRouter.middleware(
@@ -62,11 +69,15 @@ export function httpMiddlewareLayer(config: AppConfigShape) {
           const clientKey = Option.getOrElse(request.remoteAddress, () => "unknown");
           const limit = checkRateLimit(clientKey, Date.now());
 
-          const response = limit.allowed
-            ? yield* httpEffect
-            : errorResponse(429, "rate_limit", "Rate limit exceeded", {
+          const mcpToken = path === MCP_PATH ? config.mcpToken : undefined;
+
+          const response = !limit.allowed
+            ? errorResponse(429, "rate_limit", "Rate limit exceeded", {
                 "Retry-After": String(limit.retryAfterSeconds),
-              });
+              })
+            : mcpToken !== undefined && !hasBearerToken(request, mcpToken)
+              ? unauthorizedResponse()
+              : yield* httpEffect;
 
           const withNosniff = HttpServerResponse.setHeader(
             response,

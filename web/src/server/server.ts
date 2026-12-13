@@ -9,12 +9,17 @@ import type { AppConfigShape } from "./app-config.ts";
 import { ConsoleRequestLoggerLayer, RequestLogger } from "./http/logger.ts";
 import { httpMiddlewareLayer } from "./http/middleware.ts";
 import { httpRoutesLayer } from "./http/routes.ts";
+import { mcpHttpLayer } from "./mcp/server.ts";
 import { DatabaseLayer } from "./sqlite.ts";
 import { HealthStoreLayer } from "./store.ts";
 
-/** Routes and middleware for the HTTP server; requires `HealthStore` and `RequestLogger`. */
+/**
+ * Routes and middleware for the HTTP server; requires `HealthStore` and `RequestLogger`.
+ * The MCP endpoint is mounted only when an MCP token is configured.
+ */
 export function httpAppLayer(config: AppConfigShape) {
-  return Layer.mergeAll(httpRoutesLayer(config), httpMiddlewareLayer(config));
+  const routes = Layer.mergeAll(httpRoutesLayer(config), httpMiddlewareLayer(config));
+  return config.mcpToken === undefined ? routes : Layer.merge(routes, mcpHttpLayer);
 }
 
 const ServerStartedLog = Layer.effectDiscard(
@@ -26,6 +31,7 @@ const ServerStartedLog = Layer.effectDiscard(
       address: HttpServer.formatAddress(server.address),
       dbPath: config.dbPath,
       event: "server_started",
+      mcp: config.mcpToken !== undefined,
     });
   }),
 );
