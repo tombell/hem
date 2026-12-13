@@ -1,3 +1,0 @@
-enableGlobalVirtualStore: false
-minimumReleaseAgeExclude:
-  - "@cloudflare/oxlint-config@0.2.0"
