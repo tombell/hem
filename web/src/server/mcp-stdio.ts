@@ -6,7 +6,7 @@ import { DEFAULT_DB_PATH } from "./app-config.ts";
 import { loadEnvFiles } from "./env.ts";
 import { StderrRequestLoggerLayer } from "./http/logger.ts";
 import { MCP_PROTOCOLS, McpRegistrations, mcpServerInfo } from "./mcp/server.ts";
-import { makeDatabaseLayer } from "./sqlite.ts";
+import { databaseLayer } from "./sqlite.ts";
 import { HealthStoreLayer } from "./store.ts";
 
 /**
@@ -22,7 +22,7 @@ export function stdioServerLayer(dbPath: string) {
   }).pipe(
     Layer.provide(NodeStdio.layer),
     Layer.provide(HealthStoreLayer),
-    Layer.provide(makeDatabaseLayer({ filename: dbPath, readonly: true })),
+    Layer.provide(databaseLayer({ filename: dbPath, readonly: true })),
     Layer.provide(StderrRequestLoggerLayer),
     Layer.provide(Layer.succeed(Logger.LogToStderr, true)),
   );

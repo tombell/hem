@@ -27,7 +27,7 @@ interface DatabaseMigration {
   readonly version: number;
 }
 
-export function makeDatabaseLayer(
+export function databaseLayer(
   options: DatabaseLayerOptions,
 ): Layer.Layer<SqliteClient.SqliteClient | SqlClient.SqlClient, DatabaseError | SqlError> {
   const isReadonly = options.readonly === true;
@@ -73,7 +73,7 @@ export const DatabaseLayer: Layer.Layer<
   SqliteClient.SqliteClient | SqlClient.SqlClient,
   DatabaseError | SqlError,
   AppConfig
-> = Layer.unwrap(Effect.map(AppConfig, (config) => makeDatabaseLayer({ filename: config.dbPath })));
+> = Layer.unwrap(Effect.map(AppConfig, (config) => databaseLayer({ filename: config.dbPath })));
 
 export function readDatabaseVersion(): Effect.Effect<
   number,

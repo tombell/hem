@@ -7,7 +7,7 @@ import type { LogEvent } from "../http/logger.ts";
 import { RequestLogger } from "../http/logger.ts";
 import { samplePayloads } from "../sample-data.ts";
 import { SamplesPageSchema } from "../schema.ts";
-import { makeDatabaseLayer } from "../sqlite.ts";
+import { databaseLayer } from "../sqlite.ts";
 import { HealthStore, HealthStoreLayer } from "../store.ts";
 import type { HealthStoreShape } from "../store.ts";
 import { McpRegistrations } from "./server.ts";
@@ -34,10 +34,7 @@ function withClient<A>(
       }
       return options.mapStore ? options.mapStore(real) : real;
     }),
-  ).pipe(
-    Layer.provide(HealthStoreLayer),
-    Layer.provide(makeDatabaseLayer({ filename: ":memory:" })),
-  );
+  ).pipe(Layer.provide(HealthStoreLayer), Layer.provide(databaseLayer({ filename: ":memory:" })));
 
   return Effect.gen(function* () {
     const client = yield* makeClient();

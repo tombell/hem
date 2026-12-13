@@ -10,7 +10,7 @@ import type { AppConfigShape } from "./app-config.ts";
 import { RequestLogger } from "./http/logger.ts";
 import type { LogEvent } from "./http/logger.ts";
 import { httpAppLayer } from "./server.ts";
-import { makeDatabaseLayer } from "./sqlite.ts";
+import { databaseLayer } from "./sqlite.ts";
 import { HealthStore, HealthStoreLayer } from "./store.ts";
 import type { HealthStoreShape } from "./store.ts";
 
@@ -59,7 +59,7 @@ export async function createTestServer(
 
   const storeLayer = Layer.effect(HealthStore, Effect.map(HealthStore, mapStore)).pipe(
     Layer.provide(HealthStoreLayer),
-    Layer.provide(makeDatabaseLayer({ filename: config.dbPath })),
+    Layer.provide(databaseLayer({ filename: config.dbPath })),
   );
   const app = httpAppLayer(config).pipe(
     Layer.provide(storeLayer),

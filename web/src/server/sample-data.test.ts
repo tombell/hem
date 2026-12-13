@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { samplePayloads } from "./sample-data";
 import { HealthPayloadSchema } from "./schema";
-import { makeDatabaseLayer } from "./sqlite";
+import { databaseLayer } from "./sqlite";
 import { HealthStore, HealthStoreLayer } from "./store";
 
 describe("sample data", () => {
@@ -24,7 +24,7 @@ describe("sample data", () => {
         );
       }).pipe(
         Effect.provide(
-          HealthStoreLayer.pipe(Layer.provide(makeDatabaseLayer({ filename: ":memory:" }))),
+          HealthStoreLayer.pipe(Layer.provide(databaseLayer({ filename: ":memory:" }))),
         ),
       ),
     );

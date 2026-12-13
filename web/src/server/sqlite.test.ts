@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from "vitest";
 
 import {
   LATEST_DATABASE_VERSION,
-  makeDatabaseLayer,
+  databaseLayer,
   migrateDatabase,
   readDatabaseVersion,
 } from "./sqlite.ts";
@@ -27,13 +27,13 @@ function withDatabase<A, E>(
   options: DatabaseLayerOptions,
   effect: Effect.Effect<A, E, SqlClient.SqlClient>,
 ): Promise<A> {
-  return Effect.runPromise(effect.pipe(Effect.provide(Layer.fresh(makeDatabaseLayer(options)))));
+  return Effect.runPromise(effect.pipe(Effect.provide(Layer.fresh(databaseLayer(options)))));
 }
 
 function databaseError(options: DatabaseLayerOptions): Promise<string> {
   return Effect.runPromise(
     Effect.void.pipe(
-      Effect.provide(Layer.fresh(makeDatabaseLayer(options))),
+      Effect.provide(Layer.fresh(databaseLayer(options))),
       Effect.flip,
       Effect.map((error) => error.message),
     ),
