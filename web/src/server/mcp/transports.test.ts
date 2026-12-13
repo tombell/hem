@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Effect, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { makeDatabaseLayer } from "../sqlite.ts";
+import { databaseLayer } from "../sqlite.ts";
 import { createTestServer, TEST_CONFIG } from "../test-server.ts";
 import type { TestServer } from "../test-server.ts";
 
@@ -99,9 +99,7 @@ describe("stdio MCP server", () => {
     directories.push(directory);
     const dbPath = join(directory, "hem.sqlite");
     // The stdio server opens the database read-only, so create and migrate it first.
-    await Effect.runPromise(
-      Layer.build(makeDatabaseLayer({ filename: dbPath })).pipe(Effect.scoped),
-    );
+    await Effect.runPromise(Layer.build(databaseLayer({ filename: dbPath })).pipe(Effect.scoped));
 
     const child = spawn(process.execPath, [join(import.meta.dirname, "../mcp-stdio.ts")], {
       env: { ...process.env, HERMES_HEALTH_DB_PATH: dbPath },

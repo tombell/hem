@@ -7,7 +7,7 @@ import { Effect, Layer, Schema } from "effect";
 
 import { samplePayloads } from "../src/server/sample-data.ts";
 import { HealthPayloadSchema } from "../src/server/schema.ts";
-import { makeDatabaseLayer } from "../src/server/sqlite.ts";
+import { databaseLayer } from "../src/server/sqlite.ts";
 import { HealthStore, HealthStoreLayer } from "../src/server/store.ts";
 
 const { values } = parseArgs({
@@ -54,9 +54,7 @@ const { imports, totals } = await Effect.runPromise(
     }
     return { imports, totals };
   }).pipe(
-    Effect.provide(
-      HealthStoreLayer.pipe(Layer.provideMerge(makeDatabaseLayer({ filename: dbPath }))),
-    ),
+    Effect.provide(HealthStoreLayer.pipe(Layer.provideMerge(databaseLayer({ filename: dbPath })))),
   ),
 );
 
