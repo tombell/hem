@@ -38,7 +38,7 @@ const watch: SourceInfo = {
 /**
  * Builds realistic, fictional Apple Health exports split into weekly imports per
  * source. Includes missing days, overlapping sleep intervals, and mixed workouts so
- * every dashboard view has something to show.
+ * every query view has something to return.
  */
 export function samplePayloads({
   days = 120,

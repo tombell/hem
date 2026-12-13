@@ -24,7 +24,7 @@ describe("sample data", () => {
     for (const key of ["samples", "sleep", "workouts"] as const) {
       expect(payloads.some((payload) => payload[key].length)).toBe(true);
     }
-    // Whichever source the dashboard selects first, its overview has metrics to show.
+    // Each source has daily metrics to return.
     for (const name of ["Sample iPhone", "Sample Apple Watch"]) {
       expect(payloads.some((p) => p.source.deviceName === name && p.dailyMetrics.length)).toBe(
         true,
