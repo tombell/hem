@@ -27,6 +27,20 @@ The backend runs TypeScript directly in Node, so there is no server build step.
 The Docker image installs only production dependencies (`dependencies` in `package.json`).
 CI runs the checks on pushes to `main`.
 
+## Server structure
+
+The server is built with [Effect](https://effect.website). `src/server/server.ts` composes these layers:
+
+| Module                    | Role                                                                   |
+| ------------------------- | ---------------------------------------------------------------------- |
+| `app-config.ts`           | `AppConfig` service, read from the environment and `.env` files.       |
+| `sqlite.ts`               | SQLite client layer and schema migrations.                             |
+| `schema.ts`               | `effect/Schema` models for payloads, responses, and summaries.         |
+| `store.ts` (`store-*.ts`) | `HealthStore` service: imports, record queries, and analytics.         |
+| `http/routes.ts`          | HTTP routes, bearer auth, and the JSON error envelope.                 |
+| `http/middleware.ts`      | Per-client rate limiting and security headers for every route.         |
+| `http/logger.ts`          | Metadata-only JSON request logging (no bodies, query values, or data). |
+
 ## Local development
 
 Run `pnpm dev` to start the server with reload on changes. To preview with fictional data instead of your own, run `pnpm seed:sample` to rebuild `data/sample.sqlite` (120 days from a sample iPhone and Apple Watch; vary it with `--days 30` or `--seed 2`), then run `pnpm start:sample` in place of `pnpm start`. Your configured database is not touched.

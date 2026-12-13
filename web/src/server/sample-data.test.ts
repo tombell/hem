@@ -1,23 +1,34 @@
+import { Effect, Layer, Schema } from "effect";
 import { describe, expect, test } from "vitest";
 
-import { openDatabase } from "./db";
-import { importHealthPayload } from "./importer";
-import { validateHealthPayload } from "./payload";
 import { samplePayloads } from "./sample-data";
+import { HealthPayloadSchema } from "./schema";
+import { makeDatabaseLayer } from "./sqlite";
+import { HealthStore, HealthStoreLayer } from "./store";
 
 describe("sample data", () => {
   const now = new Date("2026-11-05T09:30:00Z");
 
-  test("produces valid weekly imports for both sources that load into the database", () => {
+  test("produces valid weekly imports for both sources that load into the database", async () => {
     const payloads = samplePayloads({ days: 60, now });
-    const db = openDatabase(":memory:");
-    for (const payload of payloads) {
-      // Round-trip through JSON to validate the payload as the API receives it.
-      // eslint-disable-next-line unicorn/prefer-structured-clone
-      const result = validateHealthPayload(JSON.parse(JSON.stringify(payload)));
-      expect(result).toMatchObject({ ok: true });
-      expect(importHealthPayload(db, payload, JSON.stringify(payload)).status).toBe("created");
-    }
+    const statuses = await Effect.runPromise(
+      Effect.gen(function* () {
+        const store = yield* HealthStore;
+        return yield* Effect.forEach(payloads, (payload) =>
+          Effect.gen(function* () {
+            // Round-trip through JSON to validate the payload as the API receives it.
+            const raw = JSON.stringify(payload);
+            const decoded = yield* Schema.decodeUnknownEffect(HealthPayloadSchema)(JSON.parse(raw));
+            return (yield* store.importPayload(decoded, raw)).status;
+          }),
+        );
+      }).pipe(
+        Effect.provide(
+          HealthStoreLayer.pipe(Layer.provide(makeDatabaseLayer({ filename: ":memory:" }))),
+        ),
+      ),
+    );
+    expect(statuses.every((status) => status === "created")).toBe(true);
     expect(new Set(payloads.map((payload) => payload.source.deviceName))).toEqual(
       new Set(["Sample iPhone", "Sample Apple Watch"]),
     );
@@ -30,7 +41,6 @@ describe("sample data", () => {
         true,
       );
     }
-    db.close();
   });
 
   test("keeps records in the past and is repeatable for the same seed", () => {

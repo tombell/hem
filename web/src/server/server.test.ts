@@ -1,76 +1,35 @@
-import type { LightMyRequestResponse } from "fastify";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import type { AppConfig } from "./config";
-import { openDatabase } from "./db";
-import type { HealthDatabase } from "./db";
-import type { HealthPayload } from "./payload";
-import { createHealthImportServer, startServer } from "./server";
+import type { HealthPayloadSchema } from "./schema";
+import { createTestServer } from "./test-server";
+import type { TestResponse, TestServer } from "./test-server";
 
-const BASE_CONFIG: AppConfig = {
-  bearerToken: "test-secret",
-  dbPath: ":memory:",
-  host: "127.0.0.1",
-  maxBodyBytes: 5_242_880,
-  port: 0,
-  publicUrl: "https://hem.example.test",
-  rateLimitMax: 1000,
-  rateLimitWindowMs: 60_000,
-};
+type DeepMutable<T> =
+  T extends ReadonlyArray<infer U>
+    ? Array<DeepMutable<U>>
+    : T extends object
+      ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
+      : T;
+type HealthPayload = DeepMutable<typeof HealthPayloadSchema.Type>;
 
-let db: HealthDatabase;
-let logs: Array<Record<string, unknown>>;
-let server: ReturnType<typeof createHealthImportServer>;
+let server: TestServer;
+let logs: TestServer["logs"];
 
-beforeEach(() => {
-  db = openDatabase(":memory:");
-  logs = [];
-  server = createHealthImportServer({
-    config: BASE_CONFIG,
-    db,
-    logger: {
-      error: (event) => logs.push(event),
-      info: (event) => logs.push(event),
-    },
-  });
+beforeEach(async () => {
+  server = await createTestServer();
+  logs = server.logs;
 });
 
 afterEach(async () => {
   await server.close();
-  if (db.open) {
-    db.close();
-  }
 });
 
-describe("server lifecycle", () => {
-  test("closes an owned database when the server closes", async () => {
-    const ownedDatabase = openDatabase(":memory:");
-    const ownedServer = createHealthImportServer({
-      closeDatabaseOnClose: true,
-      config: BASE_CONFIG,
-      db: ownedDatabase,
-    });
-
-    await ownedServer.close();
-
-    expect(ownedDatabase.open).toBe(false);
-  });
-
-  test("closes the database when listening fails", async () => {
-    const ownedDatabase = openDatabase(":memory:");
-
-    await expect(
-      startServer(
-        { ...BASE_CONFIG, port: -1 },
-        {
-          openDatabase: () => ownedDatabase,
-        },
-      ),
-    ).rejects.toThrow();
-
-    expect(ownedDatabase.open).toBe(false);
-  });
-});
+async function replaceServer(...args: Parameters<typeof createTestServer>): Promise<void> {
+  await server.close();
+  server = await createTestServer(...args);
+  logs = server.logs;
+}
 
 describe("operational health endpoints", () => {
   test("reports liveness and readiness without authentication", async () => {
@@ -85,7 +44,15 @@ describe("operational health endpoints", () => {
   });
 
   test("reports unavailable database readiness without exposing details", async () => {
-    db.close();
+    await replaceServer(
+      {},
+      {
+        mapStore: (store) => ({
+          ...store,
+          checkReady: () => Effect.die(new Error("database is closed")),
+        }),
+      },
+    );
 
     const response = await getPath("/ready", { authorization: undefined });
 
@@ -205,15 +172,7 @@ describe("GET /apple-health/import/test", () => {
   });
 
   test("rate limits repeated requests by client IP", async () => {
-    await server.close();
-    server = createHealthImportServer({
-      config: { ...BASE_CONFIG, rateLimitMax: 2 },
-      db,
-      logger: {
-        error: (event) => logs.push(event),
-        info: (event) => logs.push(event),
-      },
-    });
+    await replaceServer({ rateLimitMax: 2 });
 
     expect((await getPath("/apple-health/import/test")).statusCode).toBe(200);
     expect((await getPath("/apple-health/import/test")).statusCode).toBe(200);
@@ -308,10 +267,9 @@ describe("GET Apple Health query endpoints", () => {
     replacedPayload.source.app = "Latest App";
     replacedPayload.source.deviceName = "Latest iPhone";
     expect((await postPayload(replacedPayload)).statusCode).toBe(200);
-    db.prepare("UPDATE imports SET updated_at = ? WHERE range_end = ?").run(
-      "2030-01-01T00:00:00.000Z",
-      firstPayload.range.end,
-    );
+    server.db
+      .prepare("UPDATE imports SET updated_at = ? WHERE range_end = ?")
+      .run("2030-01-01T00:00:00.000Z", firstPayload.range.end);
 
     const newestUpdate = await getJson<{ sources: Array<Record<string, any>> }>(
       "/apple-health/sources",
@@ -324,7 +282,7 @@ describe("GET Apple Health query endpoints", () => {
 
   test("logs query metadata without query parameters or health values", async () => {
     await postPayload(validPayload());
-    logs = [];
+    logs.length = 0;
 
     const response = await getPath(
       "/apple-health/samples?type=restingHeartRate&start=2026-06-15T00:00:00%2B01:00",
@@ -552,15 +510,7 @@ describe("POST /apple-health/import", () => {
   });
 
   test("rejects oversized request bodies", async () => {
-    await server.close();
-    server = createHealthImportServer({
-      config: { ...BASE_CONFIG, maxBodyBytes: 8 },
-      db,
-      logger: {
-        error: (event) => logs.push(event),
-        info: (event) => logs.push(event),
-      },
-    });
+    await replaceServer({ maxBodyBytes: 8 });
 
     const response = await postRaw('{"too":"large"}');
 
@@ -574,14 +524,9 @@ describe("POST /apple-health/import", () => {
     expect(response.statusCode).toBe(400);
     expect(countRows("imports")).toBe(0);
     expect(logs).toContainEqual({
-      category: "invalid_payload",
+      category: "invalid_json",
       durationMs: expect.any(Number),
-      errorCode: undefined,
-      errorName: "SyntaxError",
-      event: "http_request_error",
-      method: "POST",
-      route: "/apple-health/import",
-      status: 400,
+      event: "apple_health_import_error",
     });
     expect(JSON.stringify(logs)).not.toContain("not-json");
   });
@@ -648,8 +593,8 @@ describe("POST /apple-health/import", () => {
 
     expect(repeatedResponse.statusCode).toBe(200);
     expect(repeatedResponse.json()).toMatchObject({ importId: 1, status: "duplicate" });
-    const stored = db.prepare<[], { raw_json: string }>("SELECT raw_json FROM imports").get();
-    expect(JSON.parse(stored!.raw_json)).not.toHaveProperty("futureSchemaField");
+    const stored = server.db.prepare("SELECT raw_json FROM imports").get();
+    expect(JSON.parse(String(stored?.raw_json))).not.toHaveProperty("futureSchemaField");
   });
 
   test("replaces changed payload for the same import key", async () => {
@@ -740,7 +685,12 @@ describe("POST /apple-health/import", () => {
     const payload = validPayload();
     payload.samples[0].id = "   ";
 
-    expect((await postPayload(payload)).statusCode).toBe(400);
+    const response = await postPayload(payload);
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({
+      error: { category: "invalid_payload", message: "samples[0].id: must be a non-empty string" },
+      ok: false,
+    });
     expect(countRows("imports")).toBe(0);
   });
 
@@ -812,14 +762,14 @@ describe("POST /apple-health/import", () => {
 async function postPayload(
   payload: HealthPayload,
   headers: { authorization?: string } = {},
-): Promise<LightMyRequestResponse> {
+): Promise<TestResponse> {
   return postRaw(JSON.stringify(payload), headers);
 }
 
 async function postRaw(
   rawBody: string,
   headers: { authorization?: string } = {},
-): Promise<LightMyRequestResponse> {
+): Promise<TestResponse> {
   const authorization = Object.hasOwn(headers, "authorization")
     ? headers.authorization
     : "Bearer test-secret";
@@ -839,7 +789,7 @@ async function postRaw(
 async function getPath(
   path: string,
   headers: { authorization?: string } = {},
-): Promise<LightMyRequestResponse> {
+): Promise<TestResponse> {
   const authorization = Object.hasOwn(headers, "authorization")
     ? headers.authorization
     : "Bearer test-secret";
@@ -863,29 +813,24 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 function countRows(table: string): number {
-  const result = db.prepare<[], { count: number }>(`SELECT COUNT(*) AS count FROM ${table}`).get();
-  return result?.count ?? 0;
+  return Number(server.db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()?.count ?? 0);
 }
 
-function metricValue(metric: string): number | undefined {
-  return db
-    .prepare<[string], { value: number }>("SELECT value FROM daily_metrics WHERE metric = ?")
-    .get(metric)?.value;
+function metricValue(metric: string): number {
+  return Number(
+    server.db.prepare("SELECT value FROM daily_metrics WHERE metric = ?").get(metric)?.value,
+  );
 }
 
-function sampleValue(type: string): number | undefined {
-  return db
-    .prepare<[string], { value: number }>("SELECT value FROM samples WHERE type = ?")
-    .get(type)?.value;
+function sampleValue(type: string): number {
+  return Number(server.db.prepare("SELECT value FROM samples WHERE type = ?").get(type)?.value);
 }
 
 function categorySampleValues(type: string): Array<string> {
-  return db
-    .prepare<[string], { value: string }>(
-      "SELECT value FROM category_samples WHERE type = ? ORDER BY value ASC",
-    )
+  return server.db
+    .prepare("SELECT value FROM category_samples WHERE type = ? ORDER BY value ASC")
     .all(type)
-    .map((row) => row.value);
+    .map((row) => String(row.value));
 }
 
 function validPayload(overrides: Partial<HealthPayload> = {}): HealthPayload {

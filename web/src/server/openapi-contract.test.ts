@@ -1,24 +1,11 @@
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
-import type { LightMyRequestResponse } from "fastify";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import openApiDocument from "../contract/openapi.json" with { type: "json" };
-import type { AppConfig } from "./config";
-import { openDatabase } from "./db";
-import type { HealthDatabase } from "./db";
-import { createHealthImportServer } from "./server";
-
-const CONFIG: AppConfig = {
-  bearerToken: "test-secret",
-  dbPath: ":memory:",
-  host: "127.0.0.1",
-  maxBodyBytes: 5_242_880,
-  port: 0,
-  publicUrl: "https://hem.example.test",
-  rateLimitMax: 1000,
-  rateLimitWindowMs: 60_000,
-};
+import { createTestServer } from "./test-server";
+import type { TestResponse, TestServer } from "./test-server";
 
 const MINIMAL_PAYLOAD = {
   generatedAt: "2026-06-24T10:15:00+01:00",
@@ -36,19 +23,14 @@ const MINIMAL_PAYLOAD = {
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
 
-let db: HealthDatabase;
-let server: ReturnType<typeof createHealthImportServer>;
+let server: TestServer;
 
-beforeEach(() => {
-  db = openDatabase(":memory:");
-  server = createHealthImportServer({ config: CONFIG, db });
+beforeEach(async () => {
+  server = await createTestServer();
 });
 
 afterEach(async () => {
   await server.close();
-  if (db.open) {
-    db.close();
-  }
 });
 
 describe("OpenAPI runtime contract", () => {
@@ -109,14 +91,18 @@ describe("OpenAPI runtime contract", () => {
     const missingImport = await request("GET", "/apple-health/imports/999/payload");
     expectResponse("/apple-health/imports/{id}/payload", "get", missingImport);
 
-    db.close();
+    await server.close();
+    server = await createTestServer(
+      {},
+      { mapStore: (store) => ({ ...store, checkReady: () => Effect.die(new Error("closed")) }) },
+    );
     const notReady = await request("GET", "/ready");
     expectResponse("/ready", "get", notReady);
   });
 
   test("matches the documented rate-limit response", async () => {
     await server.close();
-    server = createHealthImportServer({ config: { ...CONFIG, rateLimitMax: 1 }, db });
+    server = await createTestServer({ rateLimitMax: 1 });
 
     expect((await request("GET", "/health")).statusCode).toBe(200);
     const limited = await request("GET", "/health");
@@ -130,7 +116,7 @@ async function request(
   method: "GET" | "POST",
   url: string,
   payload?: unknown,
-): Promise<LightMyRequestResponse> {
+): Promise<TestResponse> {
   const authorization = "Bearer test-secret";
   return server.inject({
     headers:
@@ -143,11 +129,7 @@ async function request(
   });
 }
 
-function expectResponse(
-  path: string,
-  method: "get" | "post",
-  response: LightMyRequestResponse,
-): void {
+function expectResponse(path: string, method: "get" | "post", response: TestResponse): void {
   const responseDefinition = resolveReference(
     at(openApiDocument.paths, path, method, "responses", String(response.statusCode)),
   );
