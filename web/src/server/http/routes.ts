@@ -1,4 +1,4 @@
-import { ByteSize, Effect, Schema, SchemaIssue } from "effect";
+import { ByteSize, Effect, Predicate, Result, Schema, SchemaIssue } from "effect";
 import { HttpIncomingMessage, HttpRouter } from "effect/http";
 import type { HttpServerRequest, HttpServerResponse } from "effect/http";
 
@@ -130,8 +130,8 @@ function importPayload(
       Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(config.maxBodyBytes)),
       Effect.result,
     );
-    if (rawBody._tag === "Failure") {
-      return rawBody.failure.reason._tag === "RequestParseError" &&
+    if (Result.isFailure(rawBody)) {
+      return Predicate.isTagged(rawBody.failure.reason, "RequestParseError") &&
         rawBody.failure.reason.reason === "BodyTooLarge"
         ? reject(413, "body_too_large", "Request body too large")
         : reject(400, "invalid_payload", "Could not read request body");
@@ -147,12 +147,12 @@ function importPayload(
     const decoded = yield* Schema.decodeUnknownEffect(HealthPayloadSchema)(parsed).pipe(
       Effect.result,
     );
-    if (decoded._tag === "Failure") {
+    if (Result.isFailure(decoded)) {
       return reject(400, "invalid_payload", describeIssue(decoded.failure.issue));
     }
 
     const result = yield* store.importPayload(decoded.success, rawBody.success).pipe(Effect.result);
-    if (result._tag === "Failure") {
+    if (Result.isFailure(result)) {
       return reject(500, "server_error", "Import failed");
     }
 

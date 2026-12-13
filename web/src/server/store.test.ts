@@ -3,14 +3,14 @@ import { describe, expect, test } from "vitest";
 
 import { HealthPayloadSchema } from "./schema.ts";
 import type { HealthPayload } from "./schema.ts";
-import { makeDatabaseLayer } from "./sqlite.ts";
-import { HealthStore, HealthStoreLayer } from "./store.ts";
+import { databaseLayer } from "./sqlite.ts";
+import { HealthStore, HealthStoreLayer, QueryValidationError } from "./store.ts";
 
 type PayloadInput = Record<string, unknown>;
 
 function runStore<A, E>(effect: Effect.Effect<A, E, HealthStore>): Promise<A> {
   const layer = HealthStoreLayer.pipe(
-    Layer.provideMerge(makeDatabaseLayer({ filename: ":memory:" })),
+    Layer.provideMerge(databaseLayer({ filename: ":memory:" })),
     Layer.fresh,
   );
   return Effect.runPromise(effect.pipe(Effect.provide(layer)));
@@ -157,10 +157,8 @@ describe("record queries", () => {
     );
 
     expect(dates).toEqual(dailyMetrics.map((row) => row.date));
-    expect(foreignCursor).toMatchObject({
-      _tag: "QueryValidationError",
-      message: "cursor is invalid for this endpoint",
-    });
+    expect(foreignCursor).toBeInstanceOf(QueryValidationError);
+    expect(foreignCursor.message).toBe("cursor is invalid for this endpoint");
     expect(missingImport._tag).toBe("NotFoundError");
   });
 
