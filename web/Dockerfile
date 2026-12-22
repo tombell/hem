@@ -5,7 +5,7 @@ ARG NODE_IMAGE=docker.io/library/node:26.15.0-bookworm-slim@sha256:a0e1c1ed992a6
 FROM ${NODE_IMAGE} AS deps
 RUN npm install --global pnpm@12.28.0
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
 FROM ${NODE_IMAGE}
