@@ -575,31 +575,62 @@ final class ExportCoordinatorHistoryTests: XCTestCase {
   }
 
   func testBackfillExportDoesNotMoveCheckpointBackwards() async throws {
-    let now = try HemTestFixture.date("2026-06-25T12:00:00+01:00")
-    let (coordinator, checkpointStore) = try successfulCoordinator(now: now)
-    let recentRange = try WeekRange.custom(
-      from: HemTestFixture.date("2026-06-22T00:00:00+01:00"),
-      through: HemTestFixture.date("2026-06-23T00:00:00+01:00")
-    )
-    let olderRange = try WeekRange.custom(
-      from: HemTestFixture.date("2026-05-01T00:00:00+01:00"),
-      through: HemTestFixture.date("2026-05-07T00:00:00+01:00")
-    )
+    let (coordinator, checkpointStore) = try successfulCoordinator(now: day(25))
+    let recentRange = try days(22, through: 23)
 
     _ = try await coordinator.send(draft(range: recentRange))
-    _ = try await coordinator.send(draft(range: olderRange))
+    _ = try await coordinator.send(draft(range: days(1, through: 7)))
 
-    XCTAssertEqual(checkpointStore.loadLastSuccessEnd(), recentRange.end)
+    XCTAssertEqual(checkpointStore.loadLastSuccessEnd(for: .steps), recentRange.end)
   }
 
-  func testExportEndingInFutureClampsCheckpointToNow() async throws {
-    let now = try HemTestFixture.date("2026-06-25T12:00:00+01:00")
-    let (coordinator, checkpointStore) = try successfulCoordinator(now: now)
-    let rangeThroughToday = try WeekRange.custom(from: now, through: now)
+  func testExportAfterGapKeepsSkippedDaysInIncrementalRange() async throws {
+    let (coordinator, checkpointStore) = try successfulCoordinator(now: day(25))
 
-    _ = try await coordinator.send(draft(range: rangeThroughToday))
+    _ = try await coordinator.send(draft(range: days(8, through: 14)))
+    _ = try await coordinator.send(draft(range: days(24, through: 24)))
 
-    XCTAssertEqual(checkpointStore.loadLastSuccessEnd(), now)
+    XCTAssertEqual(checkpointStore.loadLastSuccessEnd(for: .steps), try day(15))
+    let range = try XCTUnwrap(coordinator.incrementalRange(metrics: [.steps]))
+    XCTAssertEqual(range.start, try day(13), "Starts two days early for late Watch data")
+    XCTAssertEqual(range.end, try day(25))
+
+    _ = try await coordinator.send(draft(range: range))
+
+    XCTAssertEqual(checkpointStore.loadLastSuccessEnd(for: .steps), try day(25))
+    XCTAssertNil(coordinator.incrementalRange(metrics: [.steps]))
+  }
+
+  func testExportOnlyAdvancesItsOwnMetrics() async throws {
+    let (coordinator, _) = try successfulCoordinator(now: day(25))
+
+    _ = try await coordinator.send(draft(range: days(8, through: 14), metrics: [.steps, .sleep]))
+    _ = try await coordinator.send(draft(range: days(15, through: 24), metrics: [.steps]))
+
+    XCTAssertNil(coordinator.incrementalRange(metrics: [.steps]))
+    XCTAssertEqual(coordinator.incrementalRange(metrics: [.steps, .sleep])?.start, try day(13))
+    XCTAssertNil(coordinator.incrementalRange(metrics: [.heart]))
+  }
+
+  func testCheckpointStopsWhereThePayloadWasRead() async throws {
+    let readAt = try day(24).addingTimeInterval(12 * 60 * 60)
+    let (coordinator, checkpointStore) = try successfulCoordinator(now: day(26))
+
+    // Read at midday on the 24th, but queued and only sent on the 26th.
+    _ = try await coordinator.send(draft(range: days(24, through: 24), generatedAt: readAt))
+
+    XCTAssertEqual(checkpointStore.loadLastSuccessEnd(for: .steps), readAt)
+  }
+
+  func testSharedCheckpointFromOlderVersionAppliesToEveryMetric() throws {
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+    defaults.set(try day(15), forKey: "dev.tombell.hem.lastSuccessfulExportEnd")
+    let store = ExportCheckpointStore(userDefaults: defaults)
+
+    store.recordSuccess(for: [.steps], from: try day(15), to: try day(20))
+
+    XCTAssertEqual(store.loadLastSuccessEnd(for: .steps), try day(20))
+    XCTAssertEqual(store.loadLastSuccessEnd(for: .sleep), try day(15))
   }
 
   func testRetryingFailedRecordAddsLinkedRecordAndKeepsOriginal() async throws {
@@ -702,12 +733,33 @@ final class ExportCoordinatorHistoryTests: XCTestCase {
     return (coordinator, checkpointStore)
   }
 
-  private func draft(range: WeekRange) throws -> ExportDraft {
-    let payload = try HemTestFixture.payload()
+  /// Midnight on the given day of June 2026.
+  private func day(_ day: Int) throws -> Date {
+    try HemTestFixture.date(String(format: "2026-06-%02dT00:00:00+01:00", day))
+  }
+
+  private func days(_ first: Int, through last: Int) throws -> WeekRange {
+    try WeekRange.custom(from: day(first), through: day(last))
+  }
+
+  private func draft(
+    range: WeekRange,
+    metrics: [ExportMetricCategory] = [.steps],
+    generatedAt: Date? = nil
+  ) throws -> ExportDraft {
+    let payload = ExportPayload(
+      source: HemTestFixture.source,
+      generatedAt: generatedAt ?? range.end,
+      range: ExportPayload.RangeMetadata(weekRange: range),
+      dailyMetrics: [],
+      samples: [],
+      workouts: [],
+      sleep: []
+    )
     return ExportDraft(
       range: range,
       mode: .manual,
-      metrics: [.steps],
+      metrics: metrics,
       destinationHost: "hem-web.local",
       endpointURLString: "https://hem-web.local/apple-health/import",
       payload: payload,

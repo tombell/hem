@@ -5,6 +5,9 @@ struct ExportCoordinator {
   private static let deferredHealthAccessMessage =
     "Health access is not available while the iPhone is locked. Hem will retry after unlock."
 
+  /// Days before the checkpoint to export again, for Apple Watch data that syncs late.
+  private static let incrementalOverlapDays = 2
+
   private let configurationStore: HemWebConfigurationStore
   private let exportService: any HealthExportServicing
   private let client: HemWebClient
@@ -101,14 +104,22 @@ struct ExportCoordinator {
     }
   }
 
-  func incrementalRange(calendar: Calendar = .exportDefault) -> WeekRange? {
-    guard let lastSuccessEnd = checkpointStore.loadLastSuccessEnd() else {
+  /// The range from the earliest checkpoint among `metrics` to the start of today, or `nil` when
+  /// none has been exported or all are up to date.
+  func incrementalRange(
+    metrics: Set<ExportMetricCategory>,
+    calendar: Calendar = .exportDefault
+  ) -> WeekRange? {
+    guard let lastSuccessEnd = metrics.compactMap(checkpointStore.loadLastSuccessEnd).min() else {
       return nil
     }
 
-    let start = calendar.startOfDay(for: lastSuccessEnd)
+    let checkpointDay = calendar.startOfDay(for: lastSuccessEnd)
     let end = calendar.startOfDay(for: now())
-    guard start < end else {
+    guard checkpointDay < end,
+      let start = calendar.date(
+        byAdding: .day, value: -Self.incrementalOverlapDays, to: checkpointDay)
+    else {
       return nil
     }
 
@@ -116,7 +127,7 @@ struct ExportCoordinator {
   }
 
   func exportSinceLastSuccess(metrics: Set<ExportMetricCategory>) async throws -> ExportSummary {
-    guard let range = incrementalRange() else {
+    guard let range = incrementalRange(metrics: metrics) else {
       throw WeekRangeError.invalidDateRange
     }
 
@@ -235,7 +246,12 @@ struct ExportCoordinator {
       try? historyStore.deletePayload(named: payloadFileName)
       record.payloadFileName = nil
     }
-    checkpointStore.advanceLastSuccessEnd(to: min(draft.range.end, now()))
+    // A queued payload can be sent long after it was read, so only count data up to that point.
+    checkpointStore.recordSuccess(
+      for: draft.metrics,
+      from: draft.range.start,
+      to: min(draft.range.end, draft.payload.generatedAt)
+    )
     try save(record)
 
     return ExportSummary(

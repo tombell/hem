@@ -22,7 +22,10 @@ final class AppModel {
     didSet { saveDateRange() }
   }
   var selectedMetrics: Set<ExportMetricCategory> {
-    didSet { metricSelectionStore.save(selectedMetrics) }
+    didSet {
+      metricSelectionStore.save(selectedMetrics)
+      refreshIncrementalAvailability()
+    }
   }
   var preparedDraft: ExportDraft?
 
@@ -109,7 +112,11 @@ final class AppModel {
 
   func refreshRecords() {
     records = (try? exportCoordinator.records()) ?? []
-    canExportSinceLastSuccess = exportCoordinator.incrementalRange() != nil
+    refreshIncrementalAvailability()
+  }
+
+  private func refreshIncrementalAvailability() {
+    canExportSinceLastSuccess = exportCoordinator.incrementalRange(metrics: selectedMetrics) != nil
   }
 
   func saveSettings() {

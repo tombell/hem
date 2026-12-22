@@ -35,7 +35,13 @@ Hem requires the typed Hem Web import response:
 }
 ```
 
-`created`, `duplicate`, and `replaced` are all successful imports and advance the since-last-success checkpoint. Export history and diagnostics show the server import ID/status and normalized fact counts separately from the app's local day/record counts.
+`created`, `duplicate`, and `replaced` are all successful imports. Export history and diagnostics show the server import ID/status and normalized fact counts separately from the app's local day/record counts.
+
+## Since Last Success
+
+Each metric has a checkpoint, the date up to which it has been exported without a gap. A successful export moves the checkpoints of its own metrics forward, but only if it starts at or before them. Exporting yesterday after missing a week leaves the checkpoint before that week.
+
+Since Last Success exports from the earliest checkpoint among the selected metrics to the start of today. It starts two days early to include Apple Watch data that synced late.
 
 ## Failures and retries
 
