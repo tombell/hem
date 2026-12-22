@@ -49,7 +49,8 @@ Since Last Success exports from the earliest checkpoint among the selected metri
 - A 429 `Retry-After` delay is persisted; automatic queue drain will not retry that export early.
 - HTTP 400, 401, and 413 are permanent failures and are not automatically queued. The app shows payload, authentication, or size guidance.
 - Settings continue to verify the configured bearer token with the authenticated `/apple-health/import/test` endpoint. Hem does not preflight every export.
-- An export interrupted while sending, such as when iOS closes the app, is queued and sent again when the app next opens.
+- An export interrupted while sending, such as when iOS closes the app, is queued and sent again.
+- Queued exports are sent, oldest first, when the app opens and when a Shortcut runs. A Shortcut queues its own export first, so it is not lost if iOS stops the Shortcut early.
 - Diagnostics never include the bearer token or request payload.
 
 ## Development

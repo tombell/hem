@@ -178,7 +178,7 @@ final class ExportCoordinatorHistoryTests: XCTestCase {
     let range = try HemTestFixture.previousFullWeek()
 
     do {
-      _ = try await coordinator.export(range: range, mode: .shortcut, metrics: [.steps])
+      _ = try await coordinator.exportFromShortcut(range: range, metrics: [.steps])
       XCTFail("Expected shortcut export to fail without a bearer token.")
     } catch {
       XCTAssertEqual(error as? HemWebClientError, .missingToken)
@@ -235,7 +235,7 @@ final class ExportCoordinatorHistoryTests: XCTestCase {
     let range = try HemTestFixture.previousFullWeek()
 
     do {
-      _ = try await coordinator.export(range: range, mode: .shortcut, metrics: [.steps])
+      _ = try await coordinator.exportFromShortcut(range: range, metrics: [.steps])
       XCTFail("Expected shortcut export to defer while HealthKit is locked.")
     } catch {
       XCTAssertEqual(error as? ExportCoordinatorError, .exportDeferred)
@@ -614,6 +614,67 @@ final class ExportCoordinatorHistoryTests: XCTestCase {
     await coordinator.drainQueue()
 
     XCTAssertEqual(store.records.map(\.status), [.queued])
+  }
+
+  func testShortcutSendsOlderQueuedExportsBeforeItsOwn() async throws {
+    let queued = try record(requestedAt: day(24), payloadFileName: "queued.json")
+    let store = MockExportHistoryStore(
+      records: [queued], payloads: ["queued.json": try HemTestFixture.payload()])
+    let payload = try HemTestFixture.payload()
+    let (coordinator, _) = try successfulCoordinator(
+      now: day(25),
+      historyStore: store,
+      exportService: MockHealthExportService { _, _ in
+        XCTAssertEqual(store.records.map(\.status), [.queued, .succeeded])
+        return payload
+      }
+    )
+
+    let summary = try await coordinator.exportFromShortcut(
+      range: days(24, through: 24), metrics: [.steps])
+
+    XCTAssertEqual(summary.range, try days(24, through: 24))
+    XCTAssertEqual(store.records.map(\.mode), [.shortcut, .manual])
+    XCTAssertEqual(store.records.map(\.status), [.succeeded, .succeeded])
+    XCTAssertTrue(store.payloads.isEmpty)
+  }
+
+  func testShortcutStopsSendingQueueWhenServerIsUnavailable() async throws {
+    let (configurationStore, endpoint) = try configuredStore()
+    let response = try XCTUnwrap(
+      HTTPURLResponse(
+        url: endpoint.importURL, statusCode: 503, httpVersion: nil, headerFields: nil))
+    let session = MockHTTPSession(
+      data: Self.errorResponse(category: "server_error", message: "Unavailable"),
+      response: response)
+    let payload = try HemTestFixture.payload()
+    let store = MockExportHistoryStore(
+      records: [
+        try record(requestedAt: day(24), payloadFileName: "newer.json"),
+        try record(requestedAt: day(23), payloadFileName: "older.json"),
+      ],
+      payloads: ["newer.json": payload, "older.json": payload]
+    )
+    let now = try day(25)
+    let coordinator = ExportCoordinator(
+      configurationStore: configurationStore,
+      exportService: MockHealthExportService { _, _ in payload },
+      client: HemWebClient(session: session),
+      historyStore: store,
+      now: { now }
+    )
+
+    do {
+      _ = try await coordinator.exportFromShortcut(
+        range: days(24, through: 24), metrics: [.steps])
+      XCTFail("Expected the shortcut export to fail while the server is unavailable.")
+    } catch {
+      XCTAssertEqual((error as? HemWebClientError)?.statusCode, 503)
+    }
+
+    XCTAssertEqual(session.requestCount, 2, "One queued export, then the shortcut's own")
+    XCTAssertEqual(store.records.map(\.status), [.queued, .queued, .queued])
+    XCTAssertEqual(store.records.map(\.attemptCount), [1, 1, 2])
   }
 
   func testDrainQueueDoesNotResendExportInProgress() async throws {

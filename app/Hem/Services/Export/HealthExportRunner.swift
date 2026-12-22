@@ -41,9 +41,8 @@ struct HealthExportRunner {
 
   private func exportShortcut(range: WeekRange) async throws -> ExportRunResult {
     do {
-      let summary = try await coordinator.export(
+      let summary = try await coordinator.exportFromShortcut(
         range: range,
-        mode: .shortcut,
         metrics: metricSelectionStore.load()
       )
       return .exported(summary)
@@ -71,7 +70,7 @@ struct DeferredExportSummary: Equatable {
   let range: WeekRange
 
   var intentDialog: String {
-    "Queued Health data for \(range.displayLabel). Hem will retry when the app next opens after unlock."
+    "Queued Health data for \(range.displayLabel). Hem will retry after unlock, when the app next opens or a Shortcut runs."
   }
 }
 

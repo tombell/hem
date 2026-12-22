@@ -92,18 +92,27 @@ struct ExportCoordinator {
       do {
         draft = try await prepare(range: range, mode: mode, metrics: metrics)
       } catch {
-        let isDeferred = mode == .shortcut && isHealthDatabaseInaccessible(error)
-        try? recordPreparationFailure(
-          range: range,
-          mode: mode,
-          metrics: metrics,
-          error: error,
-          isDeferred: isDeferred
-        )
-        throw isDeferred ? ExportCoordinatorError.exportDeferred : error
+        try? recordPreparationFailure(range: range, mode: mode, metrics: metrics, error: error)
+        throw error
       }
 
       return try await deliver(draft, as: newRecord(for: draft))
+    }
+  }
+
+  /// Exports a range for a Shortcut, after sending earlier queued exports.
+  ///
+  /// iOS can stop a Shortcut at any point, so the new export is queued before anything is sent.
+  /// Older exports go first so that they cannot overwrite newer daily totals.
+  func exportFromShortcut(
+    range: WeekRange,
+    metrics: Set<ExportMetricCategory>
+  ) async throws -> ExportSummary {
+    try await lock.withExclusiveAccess {
+      let record = unsentRecord(range: range, mode: .shortcut, metrics: metrics, status: .queued)
+      try save(record)
+      await sendQueuedRecords(excluding: record.id)
+      return try await completeQueuedRecord(record)
     }
   }
 
@@ -156,14 +165,27 @@ struct ExportCoordinator {
   /// Sends queued exports that are due, including any interrupted while sending.
   func drainQueue() async {
     await lock.withExclusiveAccess {
-      requeueInterruptedRecords()
-      guard let records = try? historyStore.loadRecords() else {
-        return
-      }
+      await sendQueuedRecords()
+    }
+  }
 
-      for record in records.reversed()
-      where record.status == .queued && (record.nextRetryAt.map { $0 <= now() } ?? true) {
-        _ = try? await completeQueuedRecord(record)
+  /// Sends due records oldest first, stopping when the server cannot be reached.
+  private func sendQueuedRecords(excluding excludedID: UUID? = nil) async {
+    requeueInterruptedRecords()
+    guard let records = try? historyStore.loadRecords() else {
+      return
+    }
+
+    for record in records.reversed()
+    where record.id != excludedID && record.status == .queued
+      && (record.nextRetryAt.map { $0 <= now() } ?? true)
+    {
+      do {
+        _ = try await completeQueuedRecord(record)
+      } catch {
+        if shouldQueue(error) {
+          return
+        }
       }
     }
   }
@@ -289,6 +311,7 @@ struct ExportCoordinator {
 
   private func completeQueuedRecord(_ record: ExportRecord) async throws -> ExportSummary {
     var record = record
+    record.attemptCount += 1
     let draft: ExportDraft
     do {
       draft = try await self.draft(for: record, mode: record.mode)
@@ -305,7 +328,6 @@ struct ExportCoordinator {
 
     record.startedAt = now()
     record.completedAt = nil
-    record.attemptCount += 1
     record.destinationHost = draft.destinationHost
     record.endpointURLString = draft.endpointURLString
     record.counts = draft.counts
@@ -376,32 +398,43 @@ struct ExportCoordinator {
     range: WeekRange,
     mode: ExportMode,
     metrics: Set<ExportMetricCategory>,
-    error: Error,
-    isDeferred: Bool
+    error: Error
   ) throws {
+    var record = unsentRecord(range: range, mode: mode, metrics: metrics, status: .failed)
+    record.completedAt = record.requestedAt
+    record.attemptCount = 1
+    record.errorMessage = ExportErrorPresentation.message(for: error)
+    record.errorCode = errorCode(for: error)
+    try save(record)
+  }
+
+  /// A record for an export whose Health data has not been read yet.
+  private func unsentRecord(
+    range: WeekRange,
+    mode: ExportMode,
+    metrics: Set<ExportMetricCategory>,
+    status: ExportStatus
+  ) -> ExportRecord {
     let requestedAt = now()
     let destination = destinationSnapshot()
-    try save(
-      ExportRecord(
-        id: uuid(),
-        range: range,
-        mode: mode,
-        metrics: ordered(metrics),
-        status: isDeferred ? .queued : .failed,
-        destinationHost: destination.host,
-        endpointURLString: destination.endpointURLString,
-        requestedAt: requestedAt,
-        startedAt: requestedAt,
-        completedAt: isDeferred ? nil : requestedAt,
-        attemptCount: 1,
-        counts: .empty,
-        retrySourceID: nil,
-        payloadFileName: nil,
-        errorMessage: isDeferred
-          ? Self.deferredHealthAccessMessage : ExportErrorPresentation.message(for: error),
-        errorCode: errorCode(for: error),
-        httpStatus: nil
-      )
+    return ExportRecord(
+      id: uuid(),
+      range: range,
+      mode: mode,
+      metrics: ordered(metrics),
+      status: status,
+      destinationHost: destination.host,
+      endpointURLString: destination.endpointURLString,
+      requestedAt: requestedAt,
+      startedAt: requestedAt,
+      completedAt: nil,
+      attemptCount: 0,
+      counts: .empty,
+      retrySourceID: nil,
+      payloadFileName: nil,
+      errorMessage: nil,
+      errorCode: nil,
+      httpStatus: nil
     )
   }
 
