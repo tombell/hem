@@ -590,7 +590,7 @@ describe("POST /apple-health/import", () => {
     expect(JSON.parse(String(stored?.raw_json))).not.toHaveProperty("futureSchemaField");
   });
 
-  test("replaces changed payload for the same import key", async () => {
+  test("updates changed facts for the same import key without removing any", async () => {
     const payload = validPayload();
     const changedPayload = structuredClone(payload);
     changedPayload.categorySamples[0].value = "logged";
@@ -603,10 +603,9 @@ describe("POST /apple-health/import", () => {
     expect(changedResponse.statusCode).toBe(200);
     expect(changedResponse.json()).toMatchObject({ importId: 1, status: "replaced" });
     expect(countRows("imports")).toBe(1);
-    expect(countRows("category_samples")).toBe(2);
     expect(countRows("daily_metrics")).toBe(4);
     expect(countRows("samples")).toBe(1);
-    expect(categorySampleValues("mindfulSession")).toEqual(["logged"]);
+    expect(categorySampleValues("mindfulSession")).toEqual(["logged", "notApplicable"]);
     expect(metricValue("steps")).toBe(9001);
     expect(sampleValue("restingHeartRate")).toBe(57);
   });
@@ -726,16 +725,22 @@ describe("POST /apple-health/import", () => {
     const unorderedSample = validPayload();
     unorderedSample.samples[0].end = "2026-06-14T23:59:59+01:00";
 
-    const outOfRangeSample = validPayload();
-    outOfRangeSample.samples[0].start = "2026-06-14T23:00:00+01:00";
+    const earlySample = validPayload();
+    earlySample.samples[0].start = "2026-06-14T23:00:00+01:00";
+
+    const lateSample = validPayload();
+    lateSample.samples[0].start = "2026-06-22T00:00:01+01:00";
+    lateSample.samples[0].end = "2026-06-22T00:00:02+01:00";
 
     const responses = await Promise.all(
-      [invalidTimestamp, invalidDate, unorderedRange, unorderedSample, outOfRangeSample].map(
+      [invalidTimestamp, invalidDate, unorderedRange, unorderedSample, earlySample, lateSample].map(
         (payload) => postPayload(payload),
       ),
     );
 
-    expect(responses.map((response) => response.statusCode)).toEqual([400, 400, 400, 400, 400]);
+    expect(responses.map((response) => response.statusCode)).toEqual([
+      400, 400, 400, 400, 400, 400,
+    ]);
     expect(countRows("imports")).toBe(0);
   });
 

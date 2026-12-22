@@ -58,7 +58,7 @@ function runningWorkout(start: string, distance: { unit: string; value: number }
 }
 
 describe("importPayload", () => {
-  test("creates, deduplicates regardless of key order, then replaces facts", async () => {
+  test("creates, deduplicates regardless of key order, then keeps earlier facts", async () => {
     const original = payload({
       dailyMetrics: [{ date: "2026-06-01", steps: { unit: "count", value: 1000 } }],
       samples: [
@@ -98,9 +98,158 @@ describe("importPayload", () => {
     expect(duplicate.status).toBe("duplicate");
     expect(replaced).toMatchObject({ importId: 1, status: "replaced" });
     expect(metrics.dailyMetrics.map((row) => [row.date, row.value])).toEqual([
+      ["2026-06-01", 1000],
       ["2026-06-02", 2000],
     ]);
-    expect(samples.samples).toEqual([]);
+    expect(samples.samples.map((row) => row.value)).toEqual([55]);
+  });
+
+  test("keeps every record type when an overlapping range exports only sleep", async () => {
+    const time = "2026-06-03T08:00:00+01:00";
+    const week = payload({
+      categorySamples: [{ end: time, id: "c", start: time, type: "mindfulSession", value: "done" }],
+      dailyMetrics: [{ date: "2026-06-03", steps: { unit: "count", value: 1000 } }],
+      samples: [{ ...heartRateSample(time, 60), id: "h" }],
+      sleep: [{ end: time, id: "s1", start: time, value: "asleepCore" }],
+      workouts: [{ ...runningWorkout(time, { unit: "km", value: 5 }), id: "w" }],
+    });
+    const day = payload({
+      range: {
+        ...week.range,
+        end: "2026-06-04T00:00:00+01:00",
+        start: "2026-06-03T00:00:00+01:00",
+      },
+      sleep: [{ end: time, id: "s2", start: time, value: "asleepDeep" }],
+    });
+
+    const stored = await runStore(
+      Effect.gen(function* () {
+        const store = yield* HealthStore;
+        yield* importJson(week);
+        yield* importJson({ ...week, ...day });
+        yield* importJson(day);
+        return {
+          categorySamples: (yield* store.listCategorySamples()).categorySamples.length,
+          dailyMetrics: (yield* store.listDailyMetrics()).dailyMetrics.length,
+          samples: (yield* store.listSamples()).samples.length,
+          sleep: (yield* store.listSleep()).sleep.map((row) => row.externalId),
+          workouts: (yield* store.listWorkouts()).workouts.length,
+        };
+      }),
+    );
+
+    expect(stored).toEqual({
+      categorySamples: 1,
+      dailyMetrics: 1,
+      samples: 1,
+      sleep: ["s1", "s2"],
+      workouts: 1,
+    });
+  });
+
+  test("keeps simultaneous records with different IDs", async () => {
+    const time = "2026-06-03T08:00:00+01:00";
+    const input = payload({
+      samples: [
+        { ...heartRateSample(time, 60), id: "a" },
+        { ...heartRateSample(time, 72), id: "b" },
+      ],
+      sleep: ["a", "b"].map((id) => ({ end: time, id, start: time, value: "inBed" })),
+    });
+
+    const stored = await runStore(
+      Effect.gen(function* () {
+        const store = yield* HealthStore;
+        yield* importJson(input);
+        yield* importJson({ ...input, generatedAt: "2026-06-09T08:00:00Z" });
+        return {
+          samples: (yield* store.listSamples()).samples.map((row) => [row.externalId, row.value]),
+          sleep: (yield* store.listSleep()).sleep.map((row) => row.externalId),
+        };
+      }),
+    );
+
+    expect(stored).toEqual({
+      samples: [
+        ["a", 60],
+        ["b", 72],
+      ],
+      sleep: ["a", "b"],
+    });
+  });
+
+  test("matches records with and without IDs only when their values agree", async () => {
+    const time = "2026-06-03T08:00:00+01:00";
+    const withoutId = payload({ samples: [heartRateSample(time, 60)] });
+    const withIds = payload({
+      samples: [
+        { ...heartRateSample(time, 72), id: "b" },
+        { ...heartRateSample(time, 60), id: "a" },
+      ],
+    });
+
+    const samples = await runStore(
+      Effect.gen(function* () {
+        const store = yield* HealthStore;
+        yield* importJson(withoutId);
+        yield* importJson(withIds);
+        yield* importJson(withoutId);
+        return (yield* store.listSamples()).samples;
+      }),
+    );
+
+    expect(samples.map((row) => [row.externalId, row.value])).toEqual([
+      ["a", 60],
+      ["b", 72],
+    ]);
+  });
+
+  test("stores sleep that crosses midnight once across consecutive daily exports", async () => {
+    const range = payload().range;
+    const crossing = {
+      end: "2026-06-03T00:40:00+01:00",
+      id: "crossing",
+      start: "2026-06-02T23:30:00+01:00",
+      value: "asleepCore",
+    };
+    const next = {
+      end: "2026-06-03T02:00:00+01:00",
+      id: "next",
+      start: "2026-06-03T00:40:00+01:00",
+      value: "asleepDeep",
+    };
+
+    const sleep = await runStore(
+      Effect.gen(function* () {
+        const store = yield* HealthStore;
+        yield* importJson(
+          payload({
+            range: {
+              ...range,
+              end: "2026-06-03T00:00:00+01:00",
+              start: "2026-06-02T00:00:00+01:00",
+            },
+            sleep: [crossing],
+          }),
+        );
+        yield* importJson(
+          payload({
+            range: {
+              ...range,
+              end: "2026-06-04T00:00:00+01:00",
+              start: "2026-06-03T00:00:00+01:00",
+            },
+            sleep: [next],
+          }),
+        );
+        return (yield* store.listSleep()).sleep;
+      }),
+    );
+
+    expect(sleep.map((row) => [row.externalId, row.end])).toEqual([
+      ["crossing", crossing.end],
+      ["next", next.end],
+    ]);
   });
 
   test("keeps the payload hash compatible with databases written by the previous server", async () => {

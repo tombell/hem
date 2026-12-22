@@ -176,9 +176,9 @@ export const HealthPayloadSchema = Schema.Struct({
     for (const [name, records] of groups) {
       for (const [index, record] of records.entries()) {
         const start = parseRfc3339(record.start);
-        const end = parseRfc3339(record.end);
-        if (start === undefined || end === undefined || start < rangeStart || end > rangeEnd) {
-          return `${name}[${index}] must be contained within range`;
+        // A record may end after the range. Exports split at midnight would lose it otherwise.
+        if (start === undefined || start < rangeStart || start > rangeEnd) {
+          return `${name}[${index}] must start within range`;
         }
       }
     }

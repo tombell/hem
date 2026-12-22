@@ -94,6 +94,55 @@ describe("database layer", () => {
     ]);
   });
 
+  test("keeps rows, IDs and indexes when allowing simultaneous records", async () => {
+    const filename = temporaryDatabasePath();
+    const readRows = Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rows: Record<string, unknown> = {};
+      for (const table of ["samples", "category_samples", "sleep"]) {
+        rows[table] = yield* sql.unsafe(`SELECT * FROM ${table} ORDER BY id`);
+      }
+      return rows;
+    });
+    const readIndexes = Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rows = yield* sql<{ readonly name: string }>`
+        SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%'
+      `;
+      return rows.map((row) => row.name);
+    });
+
+    const before = await withDatabase(
+      { filename, migrate: false },
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* migrateDatabase(5);
+        yield* insertLegacyImport("2026-06-15T00:00:00+01:00");
+        const shared = `'Test iPhone', '2026-06-16T00:00:00Z', '2026-06-16T00:01:00Z',
+          1781568000000, 1781568060000, 1, 'created', 'updated'`;
+        const sharedColumns =
+          "source_key, start, end, start_ms, end_ms, import_id, created_at, updated_at";
+        yield* sql.unsafe(`INSERT INTO samples (${sharedColumns}, id, type, value, unit, external_id)
+          VALUES (${shared}, 7, 'heartRate', 60.5, 'count/min', 'sample-1'),
+                 (${shared}, 9, 'bodyMass', 70, 'kg', NULL)`);
+        yield* sql.unsafe(`INSERT INTO category_samples (${sharedColumns}, id, type, value, external_id)
+          VALUES (${shared}, 3, 'mindfulSession', 'done', 'category-1')`);
+        yield* sql.unsafe(`INSERT INTO sleep (${sharedColumns}, id, value, external_id)
+          VALUES (${shared}, 5, 'asleepCore', NULL)`);
+        return { indexes: yield* readIndexes, rows: yield* readRows };
+      }),
+    );
+    const after = await withDatabase(
+      { filename },
+      Effect.gen(function* () {
+        return { indexes: yield* readIndexes, rows: yield* readRows };
+      }),
+    );
+
+    expect(after.rows).toEqual(before.rows);
+    expect(after.indexes).toEqual(expect.arrayContaining(before.indexes));
+  });
+
   test("rolls back normalization when legacy timestamps are invalid", async () => {
     const filename = temporaryDatabasePath();
     await withDatabase(

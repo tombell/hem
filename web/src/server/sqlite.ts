@@ -9,7 +9,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import { AppConfig } from "./app-config.ts";
 import { parseRfc3339 } from "./date-time.ts";
 
-export const LATEST_DATABASE_VERSION = 5;
+export const LATEST_DATABASE_VERSION = 6;
 
 export class DatabaseError extends Data.TaggedError("DatabaseError")<{
   readonly cause?: unknown;
@@ -323,7 +323,112 @@ const DATABASE_MIGRATIONS: ReadonlyArray<DatabaseMigration> = [
          ON imports (source_key, updated_at DESC, id DESC)`,
       ]),
   },
+  {
+    version: 6,
+    migrate: allowSimultaneousIdentifiedRecords,
+  },
 ];
+
+/**
+ * Limits the natural-key uniqueness of samples and sleep to rows without an external ID, so
+ * distinct HealthKit records with the same timestamps can coexist. SQLite cannot drop a table's
+ * UNIQUE constraint, so each table is rebuilt with its rows and IDs unchanged.
+ */
+function allowSimultaneousIdentifiedRecords(
+  sql: SqlClient.SqlClient,
+): Effect.Effect<void, DatabaseError | SqlError> {
+  return Effect.gen(function* () {
+    yield* rebuildRecordTable(sql, "samples", {
+      columns: ["type TEXT NOT NULL", "value REAL NOT NULL", "unit TEXT NOT NULL"],
+      intervalIndex: ["samples_source_type_interval_idx", "source_key, type, start_ms, end_ms"],
+      naturalKey: "source_key, type, start, end, unit",
+      pageIndex: "start_ms, type, id",
+    });
+    yield* rebuildRecordTable(sql, "category_samples", {
+      columns: ["type TEXT NOT NULL", "value TEXT NOT NULL"],
+      intervalIndex: [
+        "category_samples_source_type_value_interval_idx",
+        "source_key, type, value, start_ms, end_ms",
+      ],
+      naturalKey: "source_key, type, start, end, value",
+      pageIndex: "start_ms, type, value, id",
+    });
+    yield* rebuildRecordTable(sql, "sleep", {
+      columns: ["value TEXT NOT NULL"],
+      intervalIndex: ["sleep_source_value_interval_idx", "source_key, value, start_ms, end_ms"],
+      naturalKey: "source_key, start, end, value",
+      pageIndex: "start_ms, value, id",
+    });
+  });
+}
+
+function rebuildRecordTable(
+  sql: SqlClient.SqlClient,
+  table: string,
+  definition: {
+    readonly columns: ReadonlyArray<string>;
+    readonly intervalIndex: readonly [name: string, columns: string];
+    readonly naturalKey: string;
+    readonly pageIndex: string;
+  },
+): Effect.Effect<void, DatabaseError | SqlError> {
+  const rebuilt = `${table}_rebuilt`;
+  const columnNames = [
+    "id",
+    "source_key",
+    ...definition.columns.map((column) => column.split(" ")[0]),
+    "external_id",
+    "start",
+    "end",
+    "start_ms",
+    "end_ms",
+    "import_id",
+    "created_at",
+    "updated_at",
+  ].join(", ");
+
+  return Effect.gen(function* () {
+    yield* executeStatements(sql, [
+      `CREATE TABLE ${rebuilt} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_key TEXT NOT NULL,
+        ${definition.columns.join(",\n        ")},
+        external_id TEXT,
+        start TEXT NOT NULL,
+        end TEXT NOT NULL,
+        start_ms INTEGER,
+        end_ms INTEGER,
+        import_id INTEGER NOT NULL REFERENCES imports(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `INSERT INTO ${rebuilt} (${columnNames}) SELECT ${columnNames} FROM ${table}`,
+    ]);
+
+    const [counts] = yield* sql.unsafe<{ readonly after: number; readonly before: number }>(
+      `SELECT (SELECT COUNT(*) FROM ${table}) AS before, (SELECT COUNT(*) FROM ${rebuilt}) AS after`,
+    );
+    if (counts.before !== counts.after) {
+      return yield* new DatabaseError({
+        message: `Copied ${counts.after} of ${counts.before} rows while rebuilding ${table}`,
+      });
+    }
+
+    const [intervalIndexName, intervalIndexColumns] = definition.intervalIndex;
+    yield* executeStatements(sql, [
+      `DROP TABLE ${table}`,
+      `ALTER TABLE ${rebuilt} RENAME TO ${table}`,
+      `CREATE UNIQUE INDEX ${table}_source_external_id_idx
+       ON ${table} (source_key, external_id)
+       WHERE external_id IS NOT NULL`,
+      `CREATE UNIQUE INDEX ${table}_source_natural_key_idx
+       ON ${table} (${definition.naturalKey})
+       WHERE external_id IS NULL`,
+      `CREATE INDEX ${intervalIndexName} ON ${table} (${intervalIndexColumns})`,
+      `CREATE INDEX ${table}_page_idx ON ${table} (${definition.pageIndex})`,
+    ]);
+  });
+}
 
 function addNormalizedTimestampColumns(
   sql: SqlClient.SqlClient,

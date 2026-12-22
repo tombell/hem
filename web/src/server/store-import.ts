@@ -48,7 +48,6 @@ export function makeImportPayload(sql: SqlClient.SqlClient) {
         if (existing) {
           importId = existing.id;
           yield* replaceImport(sql, importId, payload, payloadHash, rawJson, now);
-          yield* deleteFactsForImport(sql, importId);
         } else {
           importId = yield* createImport(sql, payload, sourceKey, payloadHash, rawJson, now);
         }
@@ -164,16 +163,50 @@ function replaceImport(
     .pipe(Effect.asVoid);
 }
 
-function deleteFactsForImport(
+type SqlValue = number | string | null;
+
+/** Columns that identify the same record when one of the copies has no external ID. */
+const RECORD_IDENTITY_COLUMNS = {
+  category_samples: ["type", "start_ms", "end_ms", "value"],
+  samples: ["type", "start_ms", "end_ms", "unit", "value"],
+  sleep: ["start_ms", "end_ms", "value"],
+} as const;
+
+/**
+ * Matches a record against stored rows that may have been imported without its external ID.
+ *
+ * A record with an ID gives that ID to a matching row that has none, so the upsert updates it. A
+ * record without an ID is already stored when a matching row has one, and must not be inserted.
+ */
+function reconcileExternalId(
   sql: SqlClient.SqlClient,
-  importId: number,
-): Effect.Effect<void, SqlError> {
-  return Effect.forEach(
-    ["category_samples", "daily_metrics", "samples", "workouts", "sleep"],
-    (table) =>
-      sql.unsafe(`DELETE FROM ${table} WHERE import_id = ?`, [importId]).pipe(Effect.asVoid),
-    { discard: true },
-  );
+  table: keyof typeof RECORD_IDENTITY_COLUMNS,
+  sourceKey: string,
+  externalId: string | undefined,
+  identity: ReadonlyArray<SqlValue>,
+): Effect.Effect<{ readonly alreadyStored: boolean }, SqlError> {
+  const matches = ["source_key", ...RECORD_IDENTITY_COLUMNS[table]]
+    .map((column) => `${column} = ?`)
+    .join(" AND ");
+
+  if (externalId === undefined) {
+    return sql
+      .unsafe(`SELECT id FROM ${table} WHERE ${matches} AND external_id IS NOT NULL LIMIT 1`, [
+        sourceKey,
+        ...identity,
+      ])
+      .pipe(Effect.map((rows) => ({ alreadyStored: rows.length > 0 })));
+  }
+
+  return sql
+    .unsafe(
+      `UPDATE ${table}
+       SET external_id = ?
+       WHERE id = (SELECT id FROM ${table} WHERE ${matches} AND external_id IS NULL LIMIT 1)
+         AND NOT EXISTS (SELECT 1 FROM ${table} WHERE source_key = ? AND external_id = ?)`,
+      [externalId, sourceKey, ...identity, sourceKey, externalId],
+    )
+    .pipe(Effect.as({ alreadyStored: false }));
 }
 
 const UPSERT_DAILY_METRIC_SQL = `
@@ -203,9 +236,8 @@ const UPSERT_SAMPLE_SQL = `
     unit = excluded.unit,
     import_id = excluded.import_id,
     updated_at = excluded.updated_at
-  ON CONFLICT (source_key, type, start, end, unit)
+  ON CONFLICT (source_key, type, start, end, unit) WHERE external_id IS NULL
   DO UPDATE SET
-    external_id = COALESCE(excluded.external_id, samples.external_id),
     value = excluded.value,
     import_id = excluded.import_id,
     updated_at = excluded.updated_at
@@ -225,9 +257,8 @@ const UPSERT_CATEGORY_SAMPLE_SQL = `
     value = excluded.value,
     import_id = excluded.import_id,
     updated_at = excluded.updated_at
-  ON CONFLICT (source_key, type, start, end, value)
+  ON CONFLICT (source_key, type, start, end, value) WHERE external_id IS NULL
   DO UPDATE SET
-    external_id = COALESCE(excluded.external_id, category_samples.external_id),
     import_id = excluded.import_id,
     updated_at = excluded.updated_at
 `;
@@ -269,9 +300,8 @@ const UPSERT_SLEEP_SQL = `
     value = excluded.value,
     import_id = excluded.import_id,
     updated_at = excluded.updated_at
-  ON CONFLICT (source_key, start, end, value)
+  ON CONFLICT (source_key, start, end, value) WHERE external_id IS NULL
   DO UPDATE SET
-    external_id = COALESCE(excluded.external_id, sleep.external_id),
     import_id = excluded.import_id,
     updated_at = excluded.updated_at
 `;
@@ -285,14 +315,26 @@ function insertNormalizedFacts(
 ): Effect.Effect<void, SqlError> {
   return Effect.gen(function* () {
     for (const categorySample of payload.categorySamples) {
+      const startMs = requireEpochMilliseconds(categorySample.start);
+      const endMs = requireEpochMilliseconds(categorySample.end);
+      const { alreadyStored } = yield* reconcileExternalId(
+        sql,
+        "category_samples",
+        sourceKey,
+        categorySample.id,
+        [categorySample.type, startMs, endMs, categorySample.value],
+      );
+      if (alreadyStored) {
+        continue;
+      }
       yield* sql.unsafe(UPSERT_CATEGORY_SAMPLE_SQL, [
         sourceKey,
         categorySample.type,
         categorySample.id ?? null,
         categorySample.start,
         categorySample.end,
-        requireEpochMilliseconds(categorySample.start),
-        requireEpochMilliseconds(categorySample.end),
+        startMs,
+        endMs,
         categorySample.value,
         importId,
         now,
@@ -323,14 +365,26 @@ function insertNormalizedFacts(
     }
 
     for (const sample of payload.samples) {
+      const startMs = requireEpochMilliseconds(sample.start);
+      const endMs = requireEpochMilliseconds(sample.end);
+      const { alreadyStored } = yield* reconcileExternalId(sql, "samples", sourceKey, sample.id, [
+        sample.type,
+        startMs,
+        endMs,
+        sample.unit,
+        sample.value,
+      ]);
+      if (alreadyStored) {
+        continue;
+      }
       yield* sql.unsafe(UPSERT_SAMPLE_SQL, [
         sourceKey,
         sample.type,
         sample.id ?? null,
         sample.start,
         sample.end,
-        requireEpochMilliseconds(sample.start),
-        requireEpochMilliseconds(sample.end),
+        startMs,
+        endMs,
         sample.value,
         sample.unit,
         importId,
@@ -364,13 +418,23 @@ function insertNormalizedFacts(
     }
 
     for (const sleep of payload.sleep) {
+      const startMs = requireEpochMilliseconds(sleep.start);
+      const endMs = requireEpochMilliseconds(sleep.end);
+      const { alreadyStored } = yield* reconcileExternalId(sql, "sleep", sourceKey, sleep.id, [
+        startMs,
+        endMs,
+        sleep.value,
+      ]);
+      if (alreadyStored) {
+        continue;
+      }
       yield* sql.unsafe(UPSERT_SLEEP_SQL, [
         sourceKey,
         sleep.id ?? null,
         sleep.start,
         sleep.end,
-        requireEpochMilliseconds(sleep.start),
-        requireEpochMilliseconds(sleep.end),
+        startMs,
+        endMs,
         sleep.value,
         importId,
         now,

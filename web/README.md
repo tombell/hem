@@ -69,7 +69,11 @@ curl --fail-with-body \
   http://127.0.0.1:3000/apple-health/import
 ```
 
-The response states whether the server created, duplicated, or replaced the range, along with normalized record counts. Health record intervals allow `end` to equal `start` for zero-duration HealthKit samples.
+The response states whether the server created, duplicated, or replaced the range, along with the record counts in the payload.
+
+Imports add and update records but never delete them. Importing a range again updates its daily totals and matching records, and keeps stored records that the new payload omits, including records since deleted from Apple Health. Only the latest raw payload is kept for each range. Records match by `id`. Records without an `id` match by type, timestamps, and unit or value.
+
+Each record must start within the payload's `range`, and may end after it. Health record intervals allow `end` to equal `start` for zero-duration HealthKit samples.
 
 Query endpoints cover sources, imports, daily metrics, samples, category samples, workouts, and sleep. Collection responses include `hasMore` and an opaque `nextCursor`. Pass `nextCursor` back as `cursor` with the same filters:
 
