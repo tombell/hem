@@ -216,35 +216,17 @@ final class ExportPayloadTests: XCTestCase {
     )
   }
 
-  func testSampleContainmentUsesInclusiveRangeBoundaries() throws {
-    let range = WeekRange(
-      start: try HemTestFixture.date("2026-06-15T00:00:00+01:00"),
-      end: try HemTestFixture.date("2026-06-16T00:00:00+01:00"),
-      calendar: .exportDefault,
-      kind: "custom"
-    )
+  func testBoundaryRecordBelongsOnlyToTheRangeContainingItsStart() throws {
+    let midnight = try HemTestFixture.date("2026-06-16T00:00:00+01:00")
+    let firstDay = try WeekRange.custom(
+      from: midnight.addingTimeInterval(-1), through: midnight.addingTimeInterval(-1))
+    let secondDay = try WeekRange.custom(from: midnight, through: midnight)
 
-    XCTAssertTrue(
-      HealthExportService.isContained(start: range.start, end: range.end, in: range)
-    )
-    XCTAssertTrue(
-      HealthExportService.isContained(
-        start: range.start.addingTimeInterval(60),
-        end: range.start.addingTimeInterval(60),
-        in: range)
-    )
-    XCTAssertFalse(
-      HealthExportService.isContained(
-        start: range.start.addingTimeInterval(-1),
-        end: range.start.addingTimeInterval(60),
-        in: range)
-    )
-    XCTAssertFalse(
-      HealthExportService.isContained(
-        start: range.end.addingTimeInterval(-60),
-        end: range.end.addingTimeInterval(1),
-        in: range)
-    )
+    XCTAssertTrue(HealthExportService.isStart(firstDay.start, in: firstDay))
+    XCTAssertTrue(HealthExportService.isStart(midnight.addingTimeInterval(-1), in: firstDay))
+    XCTAssertFalse(HealthExportService.isStart(midnight.addingTimeInterval(-1), in: secondDay))
+    XCTAssertFalse(HealthExportService.isStart(midnight, in: firstDay))
+    XCTAssertTrue(HealthExportService.isStart(midnight, in: secondDay))
   }
 }
 

@@ -12,7 +12,9 @@ Hem exports Hem Web schema version 1. Quantity samples, category samples, sleep 
 
 The export source contains both display metadata and a stable `deviceIdentifier`. Hem generates this identifier once and stores it in Keychain; changing the iPhone name does not create a new Hem Web source. Existing Hem Web data keyed by device name is not migrated automatically, so the first export with this app version can appear as a new source.
 
-Dates use strict RFC 3339 timestamps with the export time zone's offset. Daily metric dates use `YYYY-MM-DD`. HealthKit interval records are defensively constrained to the requested export range.
+Dates use strict RFC 3339 timestamps with the export time zone's offset. Daily metric dates use `YYYY-MM-DD`. Samples, sleep, and workouts belong to the export range containing their start, so a record that crosses midnight is exported once and can end after the range. Daily metrics include each day's share of samples that cross midnight.
+
+Hem Web must accept records that end after the range, so update it before the app. Hem Web never deletes records on import, so records deleted from Apple Health stay on the server.
 
 ## Import results
 

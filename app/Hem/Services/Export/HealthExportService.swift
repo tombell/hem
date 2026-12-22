@@ -21,8 +21,10 @@ struct HealthExportService {
     sample.uuid.uuidString
   }
 
-  static func isContained(start: Date, end: Date, in range: WeekRange) -> Bool {
-    start >= range.start && end <= range.end
+  /// Assigns each record to the single range containing its start, so a record that crosses
+  /// midnight is exported once rather than dropped by both days.
+  static func isStart(_ start: Date, in range: WeekRange) -> Bool {
+    start >= range.start && start < range.end
   }
 
   func makePayload(
@@ -82,10 +84,11 @@ struct HealthExportService {
     range: WeekRange
   ) async throws -> [Date: ExportPayload.QuantityValue] {
     let quantityType = try HealthMetricDefinitions.quantityType(for: metric.identifier)
+    // Match every overlapping sample. HealthKit divides samples that cross midnight between days.
     let predicate = HKQuery.predicateForSamples(
       withStart: range.start,
       end: range.end,
-      options: [.strictStartDate, .strictEndDate]
+      options: []
     )
     var interval = DateComponents()
     interval.day = 1
@@ -217,10 +220,10 @@ struct HealthExportService {
           return
         }
 
-        let containedSamples = ((samples as? [Sample]) ?? []).filter {
-          Self.isContained(start: $0.startDate, end: $0.endDate, in: range)
+        let samplesInRange = ((samples as? [Sample]) ?? []).filter {
+          Self.isStart($0.startDate, in: range)
         }
-        continuation.resume(returning: containedSamples)
+        continuation.resume(returning: samplesInRange)
       }
 
       healthStore.execute(query)
@@ -280,7 +283,7 @@ struct HealthExportService {
     HKQuery.predicateForSamples(
       withStart: range.start,
       end: range.end,
-      options: [.strictStartDate, .strictEndDate]
+      options: .strictStartDate
     )
   }
 }
