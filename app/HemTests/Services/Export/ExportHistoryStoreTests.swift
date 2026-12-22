@@ -574,6 +574,84 @@ final class ExportCoordinatorHistoryTests: XCTestCase {
     XCTAssertEqual(record.payloadFileName, "queued.json")
   }
 
+  func testDrainQueueResendsInterruptedExportWhosePayloadIsMissing() async throws {
+    let now = try day(25)
+    var interrupted = try record(requestedAt: now.addingTimeInterval(-60))
+    interrupted.status = .sending
+    interrupted.payloadFileName = "missing.json"
+    let store = MockExportHistoryStore(records: [interrupted])
+    let payload = try HemTestFixture.payload()
+    let (coordinator, _) = try successfulCoordinator(
+      now: now,
+      historyStore: store,
+      exportService: MockHealthExportService { _, _ in payload }
+    )
+
+    await coordinator.drainQueue()
+
+    let record = try XCTUnwrap(store.records.first)
+    XCTAssertEqual(store.records.count, 1)
+    XCTAssertEqual(record.id, interrupted.id)
+    XCTAssertEqual(record.status, .succeeded)
+    XCTAssertEqual(record.attemptCount, 2)
+    XCTAssertNil(record.errorMessage)
+    XCTAssertNil(record.payloadFileName)
+  }
+
+  func testInterruptedExportStaysQueuedWhileHealthIsLocked() async throws {
+    let now = try day(25)
+    var interrupted = try record(requestedAt: now.addingTimeInterval(-60))
+    interrupted.status = .sending
+    let store = MockExportHistoryStore(records: [interrupted])
+    let (coordinator, _) = try successfulCoordinator(
+      now: now,
+      historyStore: store,
+      exportService: MockHealthExportService { _, _ in
+        throw HKError(.errorDatabaseInaccessible)
+      }
+    )
+
+    await coordinator.drainQueue()
+
+    XCTAssertEqual(store.records.map(\.status), [.queued])
+  }
+
+  func testDrainQueueDoesNotResendExportInProgress() async throws {
+    let now = try day(25)
+    let store = MockExportHistoryStore(records: [])
+    let (configurationStore, endpoint) = try configuredStore()
+    let response = try XCTUnwrap(
+      HTTPURLResponse(
+        url: endpoint.importURL, statusCode: 201, httpVersion: nil, headerFields: nil))
+    let session = MockHTTPSession(
+      data: Self.createdResponse, response: response, delay: .milliseconds(200))
+    let lock = ExportLock()
+    let makeCoordinator = {
+      ExportCoordinator(
+        configurationStore: configurationStore,
+        client: HemWebClient(session: session),
+        historyStore: store,
+        checkpointStore: ExportCheckpointStore(
+          userDefaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))),
+        lock: lock,
+        now: { now }
+      )
+    }
+    let sender = try makeCoordinator()
+    let drainer = try makeCoordinator()
+    let draft = try draft(range: days(24, through: 24))
+
+    async let summary = sender.send(draft)
+    while store.records.first?.status != .sending {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    await drainer.drainQueue()
+    _ = try await summary
+
+    XCTAssertEqual(session.requestCount, 1)
+    XCTAssertEqual(store.records.map(\.status), [.succeeded])
+  }
+
   func testBackfillExportDoesNotMoveCheckpointBackwards() async throws {
     let (coordinator, checkpointStore) = try successfulCoordinator(now: day(25))
     let recentRange = try days(22, through: 23)
@@ -708,9 +786,11 @@ final class ExportCoordinatorHistoryTests: XCTestCase {
     )
   }
 
-  private func successfulCoordinator(now: Date) throws -> (
-    ExportCoordinator, ExportCheckpointStore
-  ) {
+  private func successfulCoordinator(
+    now: Date,
+    historyStore: MockExportHistoryStore = MockExportHistoryStore(records: []),
+    exportService: any HealthExportServicing = HealthExportService()
+  ) throws -> (ExportCoordinator, ExportCheckpointStore) {
     let (configurationStore, endpoint) = try configuredStore()
     let response = try XCTUnwrap(
       HTTPURLResponse(
@@ -724,9 +804,10 @@ final class ExportCoordinatorHistoryTests: XCTestCase {
     )
     let coordinator = ExportCoordinator(
       configurationStore: configurationStore,
+      exportService: exportService,
       client: HemWebClient(
         session: MockHTTPSession(data: Self.createdResponse, response: response)),
-      historyStore: MockExportHistoryStore(records: []),
+      historyStore: historyStore,
       checkpointStore: checkpointStore,
       now: { now }
     )

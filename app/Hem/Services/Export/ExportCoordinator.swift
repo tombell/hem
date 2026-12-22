@@ -5,6 +5,9 @@ struct ExportCoordinator {
   private static let deferredHealthAccessMessage =
     "Health access is not available while the iPhone is locked. Hem will retry after unlock."
 
+  private static let interruptedMessage =
+    "The export was interrupted before it finished. Hem will send it again."
+
   /// Days before the checkpoint to export again, for Apple Watch data that syncs late.
   private static let incrementalOverlapDays = 2
 
@@ -150,8 +153,10 @@ struct ExportCoordinator {
     }
   }
 
+  /// Sends queued exports that are due, including any interrupted while sending.
   func drainQueue() async {
     await lock.withExclusiveAccess {
+      requeueInterruptedRecords()
       guard let records = try? historyStore.loadRecords() else {
         return
       }
@@ -161,6 +166,25 @@ struct ExportCoordinator {
         _ = try? await completeQueuedRecord(record)
       }
     }
+  }
+
+  /// Queues records left as sending when the app was closed mid-export.
+  ///
+  /// Every export holds the lock while it sends, so a record that is still sending when the caller
+  /// holds the lock has no export running. The server may already have imported it, but importing
+  /// the same data again is safe.
+  private func requeueInterruptedRecords() {
+    guard var records = try? historyStore.loadRecords(),
+      records.contains(where: { $0.status == .sending })
+    else {
+      return
+    }
+
+    for index in records.indices where records[index].status == .sending {
+      records[index].status = .queued
+      records[index].errorMessage = Self.interruptedMessage
+    }
+    try? historyStore.saveRecords(records)
   }
 
   func diagnostics(for recordID: UUID) throws -> String {
@@ -224,8 +248,10 @@ struct ExportCoordinator {
       if shouldQueue(error) {
         if record.payloadFileName == nil {
           let payloadFileName = "\(record.id.uuidString).json"
-          try historyStore.savePayload(draft.payload, named: payloadFileName)
-          record.payloadFileName = payloadFileName
+          // Without a saved payload, the retry reads the data from HealthKit again.
+          if (try? historyStore.savePayload(draft.payload, named: payloadFileName)) != nil {
+            record.payloadFileName = payloadFileName
+          }
         }
         record.status = .queued
       } else {
@@ -286,9 +312,11 @@ struct ExportCoordinator {
     return try await deliver(draft, as: record)
   }
 
-  /// Rebuilds a record's draft from its saved payload, or from HealthKit when none was saved.
+  /// Rebuilds a record's draft from its saved payload, or from HealthKit when none can be loaded.
   private func draft(for record: ExportRecord, mode: ExportMode) async throws -> ExportDraft {
-    guard let payloadFileName = record.payloadFileName else {
+    guard let payloadFileName = record.payloadFileName,
+      let payload = try? historyStore.loadPayload(named: payloadFileName)
+    else {
       return try await prepare(range: record.range, mode: mode, metrics: Set(record.metrics))
     }
 
@@ -297,7 +325,7 @@ struct ExportCoordinator {
       range: record.range,
       mode: mode,
       metrics: Set(record.metrics),
-      payload: try historyStore.loadPayload(named: payloadFileName),
+      payload: payload,
       configuration: configuration
     )
   }
