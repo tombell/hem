@@ -124,6 +124,56 @@ final class HemWebClientTests: XCTestCase {
     }
   }
 
+  func testPostSendsLargePayloadInPartsAndCombinesResults() async throws {
+    let endpoint = try HemWebEndpoint(text: "https://hem-web.local")
+    let payload = try Self.payloadWithDailySamples()
+    let maxBodyBytes = try ExportPayloadEncoding.encode(payload).count - 1
+    let session = try session(
+      endpoint: endpoint, statusCode: 200, body: Self.importResponse(status: "duplicate"))
+    session.earlierResponses = [
+      (
+        Data(Self.importResponse(status: "created", importID: 41).utf8),
+        try response(endpoint: endpoint, statusCode: 201)
+      )
+    ]
+
+    let summary = try await HemWebClient(session: session, maxBodyBytes: maxBodyBytes).post(
+      payload: payload, endpoint: endpoint, bearerToken: "token")
+
+    let bodies = try session.requests.map { try XCTUnwrap($0.httpBody) }
+    XCTAssertEqual(bodies.count, 2)
+    XCTAssertTrue(bodies.allSatisfy { $0.count <= maxBodyBytes })
+    XCTAssertEqual(summary.importResult?.importId, 42)
+    XCTAssertEqual(summary.importResult?.status, .created)
+    XCTAssertEqual(summary.importResult?.counts.dailyMetrics, 8)
+    XCTAssertEqual(summary.importResult?.counts.categorySamples, 4)
+  }
+
+  func testPostStopsAtFirstFailedPart() async throws {
+    let endpoint = try HemWebEndpoint(text: "https://hem-web.local")
+    let payload = try Self.payloadWithDailySamples()
+    let session = try session(
+      endpoint: endpoint,
+      statusCode: 500,
+      body: Self.errorResponse(category: "server_error", message: "Import failed")
+    )
+    session.earlierResponses = [
+      (
+        Data(Self.importResponse(status: "created").utf8),
+        try response(endpoint: endpoint, statusCode: 201)
+      )
+    ]
+
+    await assertThrowsErrorAsync(
+      // Small enough to need more than two parts.
+      try await HemWebClient(session: session, maxBodyBytes: 700).post(
+        payload: payload, endpoint: endpoint, bearerToken: "token")
+    ) { error in
+      XCTAssertEqual((error as? HemWebClientError)?.statusCode, 500)
+    }
+    XCTAssertEqual(session.requests.count, 2)
+  }
+
   func testPostRejectsMalformedSuccessfulResponse() async throws {
     let endpoint = try HemWebEndpoint(text: "https://hem-web.local")
     let session = try session(endpoint: endpoint, statusCode: 200, body: #"{"ok":true}"#)
@@ -261,11 +311,28 @@ final class HemWebClientTests: XCTestCase {
     """
   }
 
-  private static func importResponse(status: String) -> String {
+  /// A week with one sample at noon each day.
+  private static func payloadWithDailySamples() throws -> ExportPayload {
+    let range = try HemTestFixture.previousFullWeek()
+    return ExportPayload(
+      source: HemTestFixture.source,
+      generatedAt: range.end,
+      range: ExportPayload.RangeMetadata(weekRange: range),
+      dailyMetrics: [],
+      samples: range.days().map { day in
+        let noon = day.addingTimeInterval(12 * 3600)
+        return .init(type: "heartRate", start: noon, end: noon, value: 60, unit: "count/min")
+      },
+      workouts: [],
+      sleep: []
+    )
+  }
+
+  private static func importResponse(status: String, importID: Int = 42) -> String {
     """
     {
       "ok": true,
-      "importId": 42,
+      "importId": \(importID),
       "status": "\(status)",
       "counts": {
         "categorySamples": 2,
@@ -310,6 +377,12 @@ final class HemWebClientTests: XCTestCase {
     )
   }
 
+  private func response(endpoint: HemWebEndpoint, statusCode: Int) throws -> URLResponse {
+    try XCTUnwrap(
+      HTTPURLResponse(
+        url: endpoint.importURL, statusCode: statusCode, httpVersion: nil, headerFields: nil))
+  }
+
   private func fixture(named fileName: String) throws -> Data {
     let testsDirectory = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent()
@@ -327,7 +400,13 @@ final class HemWebClientTests: XCTestCase {
 private final class MockHTTPSession: HTTPSession {
   private let dataValue: Data
   private let responseValue: URLResponse
-  private(set) var request: URLRequest?
+  /// Returned in order before the main response.
+  var earlierResponses: [(Data, URLResponse)] = []
+  private(set) var requests: [URLRequest] = []
+
+  var request: URLRequest? {
+    requests.last
+  }
 
   init(data: Data, response: URLResponse) {
     dataValue = data
@@ -335,7 +414,10 @@ private final class MockHTTPSession: HTTPSession {
   }
 
   func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-    self.request = request
+    requests.append(request)
+    if !earlierResponses.isEmpty {
+      return earlierResponses.removeFirst()
+    }
     return (dataValue, responseValue)
   }
 }

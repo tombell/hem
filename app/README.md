@@ -37,6 +37,12 @@ Hem requires the typed Hem Web import response:
 
 `created`, `duplicate`, and `replaced` are all successful imports. Export history and diagnostics show the server import ID/status and normalized fact counts separately from the app's local day/record counts.
 
+## Large exports
+
+Hem Web rejects import bodies over 5 MiB by default. Hem cuts a larger export in half by date until each part is under 5 MB, and sends the parts in order. A single day that is too large is cut within the day. Each part is a separate import on the server, but the export stays one entry in history, showing the last import ID and the total counts.
+
+If a part fails with a retryable error, the whole export is queued. The retry sends every part again, and Hem Web reports those it already has as duplicates. A server configured with a lower limit can still return HTTP 413.
+
 ## Since Last Success
 
 Each metric has a checkpoint, the date up to which it has been exported without a gap. A successful export moves the checkpoints of its own metrics forward, but only if it starts at or before them. Exporting yesterday after missing a week leaves the checkpoint before that week.

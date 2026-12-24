@@ -228,6 +228,79 @@ final class ExportPayloadTests: XCTestCase {
     XCTAssertFalse(HealthExportService.isStart(midnight, in: firstDay))
     XCTAssertTrue(HealthExportService.isStart(midnight, in: secondDay))
   }
+
+  func testHalvesCutAtMidnightWithoutLosingRecords() throws {
+    // The clocks go back on the first day.
+    let payload = try payload(
+      from: "2026-10-25T00:00:00+01:00", to: "2026-10-27T00:00:00+00:00",
+      starts: ["2026-10-25T23:59:59+00:00", "2026-10-26T00:00:00+00:00"],
+      days: ["2026-10-25", "2026-10-26"])
+    let midnight = try HemTestFixture.date("2026-10-26T00:00:00+00:00")
+
+    let (first, second) = try XCTUnwrap(payload.halves())
+
+    XCTAssertEqual(first.range.start, payload.range.start)
+    XCTAssertEqual(first.range.end, midnight)
+    XCTAssertEqual(second.range.start, midnight)
+    XCTAssertEqual(second.range.end, payload.range.end)
+    XCTAssertEqual(first.dailyMetrics.map(\.date), ["2026-10-25"])
+    XCTAssertEqual(second.dailyMetrics.map(\.date), ["2026-10-26"])
+    for (part, index) in [(first, 0), (second, 1)] {
+      XCTAssertEqual(part.samples, [payload.samples[index]])
+      XCTAssertEqual(part.categorySamples, [payload.categorySamples[index]])
+      XCTAssertEqual(part.workouts, [payload.workouts[index]])
+      XCTAssertEqual(part.sleep, [payload.sleep[index]])
+    }
+  }
+
+  func testHalvesOfOneDayKeepDailyTotalsInFirstHalf() throws {
+    let payload = try payload(
+      from: "2026-06-15T00:00:00+01:00", to: "2026-06-16T00:00:00+01:00",
+      starts: ["2026-06-15T11:59:59+01:00", "2026-06-15T12:00:00+01:00"],
+      days: ["2026-06-15"])
+
+    let (first, second) = try XCTUnwrap(payload.halves())
+
+    XCTAssertEqual(first.range.end, try HemTestFixture.date("2026-06-15T12:00:00+01:00"))
+    XCTAssertEqual(first.samples, [payload.samples[0]])
+    XCTAssertEqual(second.samples, [payload.samples[1]])
+    XCTAssertEqual(first.dailyMetrics, payload.dailyMetrics)
+    XCTAssertEqual(second.dailyMetrics, [])
+  }
+
+  func testEncodingStopsSplittingWhenRecordsShareAnInstant() throws {
+    let payload = try payload(
+      from: "2026-06-15T00:00:00+01:00", to: "2026-06-15T00:00:04+01:00",
+      starts: ["2026-06-15T00:00:00+01:00", "2026-06-15T00:00:00+01:00"], days: [])
+
+    XCTAssertEqual(try ExportPayloadEncoding.encode(payload, maxBytes: 1).count, 4)
+  }
+
+  /// A payload with one record of every kind at each of `starts`.
+  private func payload(from start: String, to end: String, starts: [String], days: [String])
+    throws -> ExportPayload
+  {
+    let dates = try starts.map { try HemTestFixture.date($0) }
+    return ExportPayload(
+      source: HemTestFixture.source,
+      generatedAt: try HemTestFixture.date(end),
+      range: .init(
+        weekRange: WeekRange(
+          start: try HemTestFixture.date(start), end: try HemTestFixture.date(end),
+          calendar: .exportDefault)),
+      dailyMetrics: days.map { .init(date: $0, steps: .init(value: 1, unit: "count")) },
+      samples: dates.map {
+        .init(type: "heartRate", start: $0, end: $0, value: 60, unit: "count/min")
+      },
+      categorySamples: dates.map { .init(type: "standHour", start: $0, end: $0, value: "stood") },
+      workouts: dates.map {
+        .init(
+          id: UUID().uuidString, activityType: "walking", start: $0, end: $0,
+          duration: .init(value: 1, unit: "min"), activeEnergy: nil, distance: nil)
+      },
+      sleep: dates.map { .init(start: $0, end: $0, value: "awake") }
+    )
+  }
 }
 
 final class ExportDeviceIdentifierStoreTests: XCTestCase {

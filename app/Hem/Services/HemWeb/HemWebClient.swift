@@ -1,24 +1,43 @@
 import Foundation
 
 struct HemWebClient {
+  /// Just under Hem Web's default limit of 5 MiB for an import body.
+  static let defaultMaxBodyBytes = 5_000_000
+
+  private let maxBodyBytes: Int
   private let now: () -> Date
   private let session: any HTTPSession
 
   init(
     session: any HTTPSession = URLSession.shared,
+    maxBodyBytes: Int = Self.defaultMaxBodyBytes,
     now: @escaping () -> Date = Date.init
   ) {
+    self.maxBodyBytes = maxBodyBytes
     self.session = session
     self.now = now
   }
 
+  /// Imports a payload, using several requests when it is too large for one.
+  ///
+  /// Stops at the first request that fails. Sending the payload again is safe.
   func post(
     payload: ExportPayload,
     endpoint: HemWebEndpoint,
     bearerToken: String
   ) async throws -> HemWebResponseSummary {
-    let body = try ExportPayloadEncoding.encode(payload)
+    var responses: [HemWebResponseSummary] = []
+    for body in try ExportPayloadEncoding.encode(payload, maxBytes: maxBodyBytes) {
+      responses.append(try await post(body: body, endpoint: endpoint, bearerToken: bearerToken))
+    }
+    return HemWebResponseSummary(combining: responses)
+  }
 
+  private func post(
+    body: Data,
+    endpoint: HemWebEndpoint,
+    bearerToken: String
+  ) async throws -> HemWebResponseSummary {
     var request = URLRequest(url: endpoint.importURL)
     request.httpMethod = "POST"
     request.httpBody = body
@@ -191,6 +210,29 @@ struct HemWebResponseSummary: Equatable {
   init(statusCode: Int, importResult: HemWebImportResult? = nil) {
     self.statusCode = statusCode
     self.importResult = importResult
+  }
+
+  /// Summarises the responses to one export: the last import's ID, the total counts, and
+  /// `duplicate` only when nothing was new.
+  fileprivate init(combining responses: [HemWebResponseSummary]) {
+    let last = responses[responses.count - 1]
+    let results = responses.compactMap(\.importResult)
+    let statuses = results.map(\.status)
+    statusCode = last.statusCode
+    importResult = last.importResult.map { result in
+      HemWebImportResult(
+        ok: result.ok,
+        importId: result.importId,
+        status: [.created, .replaced].first(where: statuses.contains) ?? .duplicate,
+        counts: HemWebImportCounts(
+          categorySamples: results.map(\.counts.categorySamples).reduce(0, +),
+          dailyMetrics: results.map(\.counts.dailyMetrics).reduce(0, +),
+          samples: results.map(\.counts.samples).reduce(0, +),
+          sleep: results.map(\.counts.sleep).reduce(0, +),
+          workouts: results.map(\.counts.workouts).reduce(0, +)
+        )
+      )
+    }
   }
 }
 
